@@ -86,6 +86,8 @@ do_config_seed() {
   local src dest sub
   src="$(config_src)" || die "update: no config directory found to seed from."
 
+  bash "${DEVALOY_LIB}/seed-agent-instructions.sh" "${src}" "${HOME}" ||
+    die "update: could not seed shared agent instructions."
   cp -f "${src}/zsh/zshrc" "${HOME}/.zshrc"
   for sub in claude:.claude codex:.codex bin:.local/bin \
     claude/skills/devaloy-box:.codex/skills/devaloy-box; do

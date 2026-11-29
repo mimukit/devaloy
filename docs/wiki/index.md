@@ -58,7 +58,6 @@ optional step — the GitHub token, the Claude Code token, signed commits, the
 optional builds — in more detail than [Getting started](getting-started.md), which
 walks only the required path.
 
-Agent instructions live in `config/claude/CLAUDE.md` and `config/codex/AGENTS.md`
-and are written for the agents running on the box, not for readers.
+Global agent instructions live in `config/agents/AGENTS.md`.
 
 _Verified against `main`@`a1f2d83` on 2026-08-25._

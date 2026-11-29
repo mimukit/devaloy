@@ -470,10 +470,15 @@ Merged rather than replaced, so files the repo does not ship survive:
 
 | Path | Source |
 |---|---|
+| `~/.config/agents/AGENTS.md` | `config/agents/AGENTS.md` |
 | `~/.claude/` | `config/claude/` |
 | `~/.codex/` | `config/codex/` |
 | `~/.local/bin/` | `config/bin/` |
 | `~/.claude.json` | `hasCompletedOnboarding` only, and only when `CLAUDE_CODE_OAUTH_TOKEN` is set |
+
+Codex follows `~/.codex/AGENTS.md` to the shared file. Claude Code imports that file from `~/.claude/CLAUDE.md`. The first install saves the previous instruction files beside their original paths with the suffix `.pre-devaloy-shared`.
+
+For the first update to a revision with shared instructions, run the updater from that revision. On a native box with an updated `/opt/devaloy` checkout, run `DEVALOY_LIB=/opt/devaloy/lib /opt/devaloy/devaloy update --config-only` as the development user. A container can install the instructions on boot from an image built from that revision. Before rolling back to an older updater or image, remove the managed Codex link so the older seed can restore the regular file.
 
 Never touched:
 

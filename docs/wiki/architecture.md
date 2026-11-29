@@ -234,7 +234,7 @@ Three trades are worth knowing before running this anywhere sensitive:
   through a confirmation hook; it was removed because a permission prompt on
   every delete is exactly what stalls a session nobody is watching. What replaces
   it is scope — the only persistent state is `/home/dev` — plus the paths spelled
-  out in `config/claude/CLAUDE.md` and `config/codex/AGENTS.md`.
+  out in `config/agents/AGENTS.md`.
 
 ### The OOM ladder
 

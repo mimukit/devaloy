@@ -880,8 +880,7 @@ exists to run agents unattended over a phone-grade SSH link, and a permission
 prompt on every `rm` is exactly the thing that stalls a session nobody is
 watching. What replaces it is scope — writes land in a container whose only
 persistent state is `/home/dev`, and the agent instructions in
-`config/claude/CLAUDE.md` and `config/codex/AGENTS.md` spell out the paths to
-leave alone. Push your work; that is the backup.
+`config/agents/AGENTS.md` name the paths to leave alone. Push your work to back it up.
 
 Agent skills are deliberately **not** shipped from `config/`. The skills.sh CLI installs them from `mimukit/skills`, and a copy here would fork on the next upgrade. See [Agent skills](#agent-skills).
 

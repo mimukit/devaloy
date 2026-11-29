@@ -272,6 +272,8 @@ seed_config() {
 
 step_seed_config() {
   if [ -d "${CONFIG_SRC}" ]; then
+    local agent_seed="${BASH_SOURCE[0]%/*}/../seed-agent-instructions.sh"
+    as_dev "bash '${agent_seed}' '${CONFIG_SRC}' '${DEV_HOME}'" || return 1
     as_dev "cmp -s '${CONFIG_SRC}/zsh/zshrc' '${DEV_HOME}/.zshrc' ||
       cp -f '${CONFIG_SRC}/zsh/zshrc' '${DEV_HOME}/.zshrc'"
     seed_config "${CONFIG_SRC}/claude" "${DEV_HOME}/.claude"

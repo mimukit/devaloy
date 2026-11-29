@@ -19,7 +19,7 @@ The daemon runs inside this container, so `./:/app` in the project's compose fil
 
 File ownership passes through unchanged. A file owned by `dev` (uid 1000) in `/home/dev` shows as uid 1000 inside the nested container, so a project image running as uid 1000 can write to a mounted source directory without a `chown` dance.
 
-**Never bind mount a path from outside `/home/dev`.** Mounting `/`, `/etc`, or a Docker socket into a nested container gives away the boundary the whole arrangement rests on. The rule is written into `config/claude/CLAUDE.md` and `config/codex/AGENTS.md` so the agents on the box follow it too.
+**Never bind mount a path from outside `/home/dev`.** An outside mount gives the nested container access to files beyond the development home. The shared `config/agents/AGENTS.md` gives this rule to both agents.
 
 ## Reaching a port
 
