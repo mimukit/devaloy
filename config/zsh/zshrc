@@ -79,22 +79,41 @@ bindkey '^[[1;5C' forward-word
 bindkey '^[[1;5D' backward-word
 
 # --- prompt --------------------------------------------------------------
-# One line, like a stock zsh prompt. An earlier revision split it over two on
-# the theory that a long path plus a branch wraps badly on a phone; in practice
-# the second line was just noise. If a deep path does start wrapping on you,
-# swap %~ for %(4~|.../%3~|%~) to keep only the last three components.
+# Inside a git checkout the path is shown relative to the repo, named after the
+# main checkout: ~/worktrees/growaloy/issue-19-send-through-.../src shows as
+# growaloy/src, because a worktree's directory repeats its branch name. Long
+# branch names are cut to PROMPT_BRANCH_MAX characters; the */+ dirty markers
+# stay visible. Outside a repo the path is %~ as usual.
+PROMPT_BRANCH_MAX=${PROMPT_BRANCH_MAX:-24}
 autoload -Uz vcs_info
 zstyle ':vcs_info:*' enable git
 zstyle ':vcs_info:git:*' check-for-changes true
 zstyle ':vcs_info:git:*' unstagedstr '*'
 zstyle ':vcs_info:git:*' stagedstr '+'
-zstyle ':vcs_info:git:*' formats ' %F{yellow}%b%u%c%f'
-zstyle ':vcs_info:git:*' actionformats ' %F{yellow}%b|%a%u%c%f'
-precmd() { vcs_info }
+# Two messages: the branch (truncated in precmd) and the markers.
+zstyle ':vcs_info:git:*' formats '%b' '%u%c'
+zstyle ':vcs_info:git:*' actionformats '%b' '|%a%u%c'
+precmd() {
+  vcs_info
+  _prompt_dir='%~' _prompt_git=''
+  [[ -n $vcs_info_msg_0_ ]] || return
+  local top common
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return
+  common=${common%/}
+  common=${common%/.git}
+  local sub=${PWD#$top}
+  _prompt_dir="${${common:t}%.git}${sub}"
+  _prompt_dir=${_prompt_dir//\%/%%}
+  _prompt_git=" %F{yellow}%${PROMPT_BRANCH_MAX}>…>${vcs_info_msg_0_//\%/%%}%<<${vcs_info_msg_1_}%f"
+}
 setopt PROMPT_SUBST
 # %(?..) marks a non-zero exit — worth seeing when you scroll back a session
 # you were not watching live.
-PROMPT='%F{cyan}%m%f %F{blue}%~%f${vcs_info_msg_0_}%(?.. %F{red}[%?]%f) %(!.#.$) '
+# The input goes on its own line, so a long path or branch never pushes the
+# cursor to the right edge.
+PROMPT='%F{blue}${_prompt_dir}%f${_prompt_git}%(?.. %F{red}[%?]%f)
+%(!.#.$) '
 
 # --- aliases -------------------------------------------------------------
 alias ll='ls -alFh'
