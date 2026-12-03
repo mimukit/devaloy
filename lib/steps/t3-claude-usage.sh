@@ -9,7 +9,7 @@
 # A box that signs in to Claude with CLAUDE_CODE_OAUTH_TOKEN shows no Claude
 # group in the T3 Code Limits modal: T3 v0.1.10 asks api/oauth/usage, which
 # refuses the setup-token. T3 also accepts a "cliproxy" usage-limit source.
-# config/bin/t3-claude-usage-proxy answers that source's two management calls
+# config/bin/t3-claude-usage-proxy answers that source's management calls
 # from `usage --json`, which reads local caches only and sends no request.
 #
 # This step does the on-disk half:
@@ -34,7 +34,7 @@
 # The T3 version whose cliproxy contract the proxy was checked against.
 # `devaloy doctor` warns when `t3 --version` differs.
 # shellcheck disable=SC2034  # read by lib/doctor.sh, not by this file.
-T3_CLAUDE_USAGE_TESTED=0.1.10
+T3_CLAUDE_USAGE_TESTED=0.1.13
 
 T3_CLAUDE_USAGE_PORT=8317
 T3_CLAUDE_USAGE_ID="devaloy-claude-usage"

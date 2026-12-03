@@ -425,7 +425,7 @@ doctor_claude_usage() {
     return 0
   fi
 
-  tested="$(claude_usage_const T3_CLAUDE_USAGE_TESTED 0.1.10)"
+  tested="$(claude_usage_const T3_CLAUDE_USAGE_TESTED 0.1.13)"
   v="$(timeout 5 t3 --version 2>/dev/null | head -1 || true)"
   v="${v#t3 }"
   v="${v#v}"

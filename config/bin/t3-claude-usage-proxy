@@ -4,10 +4,16 @@
 //
 // T3 Code reads Claude limits from api/oauth/usage, which refuses the
 // setup-token. T3 also accepts a "cliproxy" usage-limit source. This server
-// answers the two management calls T3 makes to such a hub:
+// answers the management calls T3 makes to such a hub:
 //
-//   GET  /v0/management/auth-files   one Claude account
-//   POST /v0/management/api-call     the oauth/usage body, built from `usage --json`
+//   GET  /v0/management/auth-files          one Claude account
+//   POST /v0/management/api-call            the oauth/usage body, built from `usage --json`
+//   GET  /v0/management/auth-files/models   404, with no log line
+//
+// T3 0.1.13 and later ask auth-files/models for the models the hub routes for
+// an account. The call is optional: T3 gives it 2 seconds and reads a failure
+// as "no model list". The limits do not use it. An empty list could read as
+// "routes no models", so the answer is a 404, the same as a hub with no list.
 //
 // It sends nothing to Anthropic. It runs `usage --json` with no fetch flag, so
 // the numbers come from the caches `usage` reads, and can be old. T3 shows the
@@ -18,8 +24,9 @@
 // server from a restart loop in entrypoint.sh. The server never creates the
 // key: without one it logs an error and exits.
 //
-// It logs its start, its errors and every 401 or 404, one line each. A normal
-// request writes no line.
+// It logs its start, its errors and every 401 or 404, one line each, except
+// the expected 404 for auth-files/models. A normal request writes no line.
+// `devaloy doctor` reads a logged 404 as a sign that T3's contract changed.
 //
 // Environment:
 //   T3_CLAUDE_USAGE_PROXY_PORT   listen port (default 8317), always on 127.0.0.1
@@ -156,6 +163,11 @@ const server = http.createServer(async (req, res) => {
       logError(`${USAGE_CMD} --json failed: ${String(e.message || e).split("\n")[0]}`);
       return send(res, 200, { status_code: 502, body: JSON.stringify({ error: "usage failed" }) });
     }
+  }
+
+  // Known and optional (see the header): answer 404 without a log line.
+  if (req.method === "GET" && url.pathname === "/v0/management/auth-files/models") {
+    return send(res, 404, { error: "no model list" });
   }
 
   logLine(`404 ${req.method} ${url.pathname}`);
