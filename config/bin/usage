@@ -185,8 +185,8 @@ write_cache() {
 }
 
 # fetch_claude — one real `claude -p` Haiku turn. --safe-mode turns off hooks,
-# CLAUDE.md, MCP servers, plugins and skills, so agent-push and the other hooks
-# do not run, and --no-session-persistence leaves no session file behind.
+# CLAUDE.md, MCP servers, plugins and skills, so no hook runs, and
+# --no-session-persistence leaves no session file behind.
 # The first rate_limit_event of the stream carries the numbers. The variables
 # that tie a session to a parent Claude Code or T3 process are dropped, so the
 # turn stands alone when `usage` runs inside one.

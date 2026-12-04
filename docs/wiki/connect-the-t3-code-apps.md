@@ -115,8 +115,6 @@ To stop push, run `t3 connect publish --disable` and restart the server. `t3 con
 
 `devaloy doctor` has a `t3 push` row for this link. It shows `ok` when the box is linked and publishes, and `off` when you never linked it. It shows `broken` when you ran the link but the server has not provisioned it, or when T3 Connect revoked it.
 
-The [ntfy push](push-notifications.md) is a separate route. It sends to the ntfy app, not to the T3 Code app, and it needs no T3 Connect account.
-
 ## Fix a box where someone ran `t3 up`
 
 Do not run `t3 up` or `t3 service install` on a devaloy box. devaloy already runs the server, and `t3 up` adds a second setup next to it:

@@ -14,7 +14,7 @@
 # what decides the server's environment in the container: a login reset to
 # HOME, USER, LOGNAME, SHELL and the default PATH, plus whatever
 # ~/.devaloy_secrets exports. The unit, though, loads all of /etc/devaloy/env,
-# which also holds TS_AUTHKEY, the signing key and the ntfy token, and every
+# which also holds TS_AUTHKEY and the signing key, and every
 # agent the server spawns would inherit them. So the exec goes through
 # `env -i` and rebuilds the `su -l` environment by hand. The server ends up
 # with the same variables it has in the container, and no more.

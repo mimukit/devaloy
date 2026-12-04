@@ -211,30 +211,6 @@ step_secrets() {
   commit_staged "${SECRETS_SNIPPET}${STAGED}" "${SECRETS_SNIPPET}"
 }
 
-# --- ntfy push-notification config for hooks ---
-# agent-push reads ~/.config/agent-push.env rather than the shell environment,
-# because the Paseo daemon and the T3 Code server spawn panes via
-# `su -l -s /bin/sh`, which sources neither .zshenv nor .bashrc — so ~/.devaloy_secrets is not reliably in a hook's env.
-# Rewritten from scratch every boot (like ~/.devaloy_secrets above), so clearing
-# NTFY_TOPIC in .env and redeploying really does turn the feature off. Only
-# written when a topic is set; absent, agent-push's own no-topic gate keeps it
-# inert. .env's NTFY_* names map onto the script's PUSH_* keys here.
-# Built as a staging copy and swapped in by commit_staged, the same way as
-# step_secrets and for the same reason.
-step_push_config() {
-  PUSH_FINAL="${PUSH_ENV_FILE}"
-  PUSH_ENV_FILE="${PUSH_FINAL}${STAGED}"
-  rm -f "${PUSH_ENV_FILE}"
-  if [ -n "${NTFY_TOPIC:-}" ]; then
-    push_write PUSH_NTFY_TOPIC "${NTFY_TOPIC}"
-    push_write PUSH_NTFY_URL   "${NTFY_SERVER:-}"
-    push_write PUSH_NTFY_TOKEN "${NTFY_TOKEN:-}"
-    log "ntfy push notifications enabled (topic configured; ~/.config/agent-push.env written)"
-  fi
-  PUSH_ENV_FILE="${PUSH_FINAL}"
-  commit_staged "${PUSH_ENV_FILE}${STAGED}" "${PUSH_ENV_FILE}"
-}
-
 # --- managed dotfiles (zsh, Claude Code, Codex) ---
 # The repo is the source of truth: every file shipped under config/ is copied
 # over its counterpart in /home/dev on each boot, so editing one in the repo
@@ -279,9 +255,8 @@ step_seed_config() {
     seed_config "${CONFIG_SRC}/claude" "${DEV_HOME}/.claude"
     seed_config "${CONFIG_SRC}/codex"  "${DEV_HOME}/.codex"
     seed_config "${CONFIG_SRC}/claude/skills/devaloy-box" "${DEV_HOME}/.codex/skills/devaloy-box"
-    # Shared agent scripts (agent-push, usage). ~/.local/bin rather than either agent's
-    # directory, because both agents run the same script — the hook entries in
-    # settings.json and hooks.json both point here. This directory is already on
+    # Shared agent scripts (usage and the others in config/bin). ~/.local/bin rather than either agent's
+    # directory, because both agents use them. This directory is already on
     # PATH via .devaloy_env, and mise owns it too, so the merge copy matters: a
     # replace would take out mise's own binary.
     seed_config "${CONFIG_SRC}/bin" "${DEV_HOME}/.local/bin"
@@ -290,6 +265,12 @@ step_seed_config() {
     # unattended. Seeding is a merge, so copies from before the removal would
     # otherwise sit on the persistent volume forever, unwired but on PATH.
     as_dev "rm -f '${DEV_HOME}/.local/bin/agent-hook' '${DEV_HOME}/.local/bin/rm-guard'"
+    # The ntfy push notifications were removed the same way. Take out the old
+    # script, its config with the topic, and the Codex hooks.json that only
+    # wired it. A hooks.json without agent-push is someone's own and stays.
+    as_dev "rm -f '${DEV_HOME}/.local/bin/agent-push' '${DEV_HOME}/.config/agent-push.env'
+      grep -q agent-push '${DEV_HOME}/.codex/hooks.json' 2>/dev/null &&
+        rm -f '${DEV_HOME}/.codex/hooks.json'; :"
     log "Managed dotfiles synced from ${CONFIG_SRC}"
   fi
 }

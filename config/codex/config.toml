@@ -44,11 +44,6 @@ network_access = false
 # `.env.prod*` stays off limits. Codex cannot enforce that, so keep production
 # secrets off this box rather than expecting the sandbox to hide them.
 
-[features]
-# Load-bearing for hooks.json. Without it, that file is inert and the agent-push
-# notifications never fire — silently, with no error to notice.
-hooks = true
-
 [tui]
 # The only status readout available in a terminal-only session; there is no
 # desktop UI here to show run state, context or rate limits.

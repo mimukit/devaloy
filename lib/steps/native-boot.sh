@@ -60,7 +60,6 @@ native_boot() {
   step_shell_hooks
   step_retire_banner
   step_secrets
-  step_push_config
   step_seed_config
   step_claude_onboarding
 

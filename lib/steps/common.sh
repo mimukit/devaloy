@@ -28,11 +28,10 @@ CONFIG_SRC="/opt/devaloy/config"
 # Version pins live in bootstrap-toolchain.sh; these are only forwarded, so an
 # empty value here falls through to that script's default.
 
-# The three files the dev shell and the hooks read. ENV_SNIPPET is safe to cat;
-# the other two hold credentials and are written 0600.
+# The two files the dev shell reads. ENV_SNIPPET is safe to cat;
+# SECRETS_SNIPPET holds credentials and is written 0600.
 ENV_SNIPPET="${DEV_HOME}/.devaloy_env"
 SECRETS_SNIPPET="${DEV_HOME}/.devaloy_secrets"
-PUSH_ENV_FILE="${DEV_HOME}/.config/agent-push.env"
 
 # The suffix of the staging copy a rewrite-from-scratch step builds before
 # commit_staged swaps it in. See commit_staged below.
@@ -101,7 +100,7 @@ as_dev() { su -l -s /bin/sh "${DEV_USER}" -c "$1"; }
 # something new.
 #
 # Several steps rebuild a file from scratch on every boot (the secrets, the
-# shell env, the push config, the signing key), because rebuilding is what
+# shell env, the signing key), because rebuilding is what
 # makes clearing a value a real revocation. Rebuilding in place also rewrote
 # the file when nothing had changed. On a container that cost nothing anyone
 # saw; on a native VM the installer re-runs every boot step, and a re-run must
@@ -180,20 +179,6 @@ write_secret() {
   printf "export %s='%s'\n" "${name}" \
     "$(printf '%s' "${value}" | sed "s/'/'\\\\''/g")" >> "${SECRETS_SNIPPET}"
   log "${name} wired into the dev shell environment"
-}
-
-# Appends one key to ~/.config/agent-push.env. See step_push_config.
-push_write() {
-  name="$1"; value="$2"
-  [ -n "${value}" ] || return 0
-  mkdir -p "${DEV_HOME}/.config"
-  chown "${DEV_USER}:${DEV_USER}" "${DEV_HOME}/.config" 2>/dev/null || true
-  [ -f "${PUSH_ENV_FILE}" ] || \
-    install -m 600 -o "${DEV_USER}" -g "${DEV_USER}" /dev/null "${PUSH_ENV_FILE}"
-  # Single-quote and escape embedded quotes, so a value with shell
-  # metacharacters cannot execute anything when agent-push sources this file.
-  printf "%s='%s'\n" "${name}" \
-    "$(printf '%s' "${value}" | sed "s/'/'\\\\''/g")" >> "${PUSH_ENV_FILE}"
 }
 
 # Shell-quote one argument for a string that as_dev hands to `su -c`.

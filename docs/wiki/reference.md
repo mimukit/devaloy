@@ -44,7 +44,7 @@ On an Upstash Box they live in `/workspace/.devaloy/env`, with `WITH_T3CODE`, `W
 | `DEVALOY_REPOS` | empty | Whitespace-separated repos to clone into `~/projects` on each boot. See [Cloning repos on boot](#cloning-repos-on-boot). |
 
 Clearing any of these and redeploying **revokes** it: `~/.devaloy_secrets`,
-`~/.config/gh/hosts.yml`, `~/.config/agent-push.env` and the signing key are all
+`~/.config/gh/hosts.yml` and the signing key are all
 deleted and rebuilt from scratch on every boot.
 
 The Infisical pair is the one credential here with a scope rule attached. Give the box the `dev` machine identity and nothing else. The `prod` identity can read the production `DATABASE_URL`, and a dev-time runner that loads an app folder's `.env` would then point `pnpm dev` and an e2e database reset at production. Agents run on this box unattended in bypass permission mode, so nothing would stop that. Run a production migration or deploy from a laptop instead.
@@ -72,17 +72,6 @@ The step runs on every boot and is idempotent. A repo already cloned in `~/proje
 Failures never stop the box. An entry with an illegal character, an unrecognized form, a failed clone, or a name already taken by something that is not a clone logs one `[entrypoint] WARNING` line and the rest of the list continues. Two repos of the same name from different owners hit that last case: the second is skipped, and you clone it by hand under another name.
 
 When T3 Code is on, the boot then adds each directory in `~/projects` as a T3 Code project. See [What devaloy sets](connect-the-t3-code-apps.md#what-devaloy-sets-and-what-it-leaves-to-you).
-
-### Push notifications
-
-Off entirely unless `NTFY_TOPIC` is set. Full behavior is in
-[Push notifications](push-notifications.md).
-
-| Variable | Default | Maps to |
-|---|---|---|
-| `NTFY_TOPIC` | empty | `PUSH_NTFY_TOPIC` — **this string is the credential**; make it long and random |
-| `NTFY_SERVER` | empty | `PUSH_NTFY_URL` |
-| `NTFY_TOKEN` | empty | `PUSH_NTFY_TOKEN` |
 
 ### Paseo daemon
 
@@ -377,7 +366,7 @@ Flags go after `bash -s --` when the script is piped.
 | `ALLOW_NON_TAILNET` | unset | `1` lets `--lockdown` run with no SSH session found, or from a non-tailnet address. Not stored. |
 | `DEVALOY_SRC` | unset | Test only: the clone URL or path, used for the first clone and on a re-run only when set. |
 
-Each `WITH_*` takes only `true` or `false`. The installer also stores `GITHUB_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLOUDFLARE_API_TOKEN`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `DOKPLOY_URL`, `DOKPLOY_API_KEY`, `DEVALOY_REPOS`, `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_SIGNING_SSH_KEY`, `NTFY_TOPIC`, `NTFY_SERVER`, `NTFY_TOKEN`, `WITH_PASEO_WEB_UI`, `PASEO_PASSWORD`, `PASEO_PLUGINS` and `MISE_NODE_VERSION`, with the meanings in [Environment variables](#environment-variables).
+Each `WITH_*` takes only `true` or `false`. The installer also stores `GITHUB_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLOUDFLARE_API_TOKEN`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `DOKPLOY_URL`, `DOKPLOY_API_KEY`, `DEVALOY_REPOS`, `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_SIGNING_SSH_KEY`, `WITH_PASEO_WEB_UI`, `PASEO_PASSWORD`, `PASEO_PLUGINS` and `MISE_NODE_VERSION`, with the meanings in [Environment variables](#environment-variables).
 
 `/etc/devaloy/env` holds every key above except `ALLOW_NON_TAILNET` and `DEVALOY_SRC`, plus `RUNTIME=native`. It is root-owned, mode 0600, and every value is double-quoted in systemd's `EnvironmentFile=` syntax. The precedence on each run: a non-empty environment variable overwrites the file value, an empty or unset one keeps it, and a key in neither takes the default. To clear a value, edit the file and run `sudo systemctl restart devaloy-boot`. A key you add by hand is kept.
 
@@ -422,7 +411,7 @@ The three flags do not combine.
 | `UPSTASH_HOME_MODE` | `move` | `move` sets the passwd home of `boxuser` to `/workspace/home`. `links` keeps `/home/boxuser` and links a fixed list of names into `/workspace/home`. |
 | `DEVALOY_SRC` | unset | Test only: the clone URL or path. `scripts/upstash-lookalike.sh` uses `/srv/devaloy`. |
 
-The installer also stores `GITHUB_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLOUDFLARE_API_TOKEN`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `DOKPLOY_URL`, `DOKPLOY_API_KEY`, `DEVALOY_REPOS`, `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_SIGNING_SSH_KEY`, `NTFY_TOPIC`, `NTFY_SERVER`, `NTFY_TOKEN`, `TS_ACCEPT_DNS` and `MISE_NODE_VERSION`, with the meanings in [Environment variables](#environment-variables).
+The installer also stores `GITHUB_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLOUDFLARE_API_TOKEN`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `DOKPLOY_URL`, `DOKPLOY_API_KEY`, `DEVALOY_REPOS`, `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_SIGNING_SSH_KEY`, `TS_ACCEPT_DNS` and `MISE_NODE_VERSION`, with the meanings in [Environment variables](#environment-variables).
 
 `/workspace/.devaloy/env` holds every key above except `UPSTASH_BOX_API_KEY` and `DEVALOY_SRC`, plus `WITH_T3CODE="true"`, `WITH_DOCKER="false"`, `WITH_PASEO="false"` and `RUNTIME="upstash"`, which are fixed. It is owned by `boxuser`, mode 0600, in the same grammar as `/etc/devaloy/env`, and both installers read and write it through `lib/system/envfile.sh`. The precedence is the native one. To apply a change, run `bash /workspace/devaloy/lib/steps/upstash-boot.sh`.
 
@@ -460,7 +449,6 @@ on the box is pointless — the change is gone at the next redeploy, or the next
 |---|---|---|
 | `~/.devaloy_env` | default | `PATH`, the mise release-age exclusion, sources `~/.devaloy_secrets`, resets `oom_score_adj`; plus the three `PLAYWRIGHT_MCP_*` exports when `WITH_BROWSER=true` |
 | `~/.devaloy_secrets` | **600** | `GITHUB_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `PASEO_PASSWORD`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `CLOUDFLARE_API_TOKEN`, `DOKPLOY_URL`, `DOKPLOY_API_KEY` — each only written when set. Do not hand-edit it: the entrypoint deletes and rewrites it on every boot, which is what makes clearing a value in `.env` a real revocation. |
-| `~/.config/agent-push.env` | **600** | `PUSH_NTFY_*` — only written when `NTFY_TOPIC` is set |
 | `~/.zshrc` | default | Copied from `config/zsh/zshrc` |
 | `~/.ssh/devaloy_signing` | **600** | The private signing key. Its `.pub` is derived beside it at the default mode. |
 | `~/.config/git/allowed_signers` | **600** | Local `git log --show-signature` only; GitHub does not read it |

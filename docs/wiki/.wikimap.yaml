@@ -154,16 +154,6 @@ pages:
       - lib/steps/t3-claude-usage.sh
       - config/bin/t3-claude-usage-proxy
 
-  - path: push-notifications.md
-    mode: how-to
-    adopted: true
-    documents:
-      - config/bin/agent-push
-      - config/claude/settings.json
-      - config/codex/hooks.json
-      - entrypoint.sh
-      - docker-compose.yml
-
   - path: reading-docker-stats.md
     mode: reference
     adopted: true

@@ -30,12 +30,7 @@ copy into `~/.claude/` preserves the mode it finds in the repo.
 
 ## What actually runs on the box
 
-No hook script ships from this directory today, but hooks are wired in
-`../settings.json` — all pointing at scripts installed elsewhere:
-
-**`UserPromptSubmit`, `Notification`, `Stop` → `~/.local/bin/agent-push`.** ntfy
-push notifications, in [`../../bin/`](../../bin) rather than here because Codex
-runs the same script from `../../codex/hooks.json`.
+No hook script ships from this directory today, and `../settings.json` wires no hooks.
 
 There is deliberately **no `PreToolUse` entry**. It used to run `agent-hook` →
 `rm-guard` on every Bash call to gate deletes; it was removed because this

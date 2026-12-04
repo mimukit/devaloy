@@ -31,16 +31,15 @@ down and `restart: unless-stopped` brings it back.
    that lands already has it.
 2. **Write `~/.devaloy_secrets`** (mode 600) from the token variables — rebuilt
    from scratch every boot.
-3. **Write `~/.config/agent-push.env`** if `NTFY_TOPIC` is set, same lifecycle.
-4. **Sync `config/`** into `/home/dev` — see [Config as code](#config-as-code).
-5. **Start `tailscaled` and `tailscale up --ssh`.**
-6. **Start `dockerd`**, only when `WITH_DOCKER=true` and the engine is in the image.
-7. **Run `bootstrap-toolchain.sh`** as the `dev` user.
-8. **Run `link-shims`** to mirror mise's shims into `/usr/local/bin`.
-9. **Authenticate `gh`**, then set the git identity, then install the signing key.
-10. **Start the Paseo daemon** under a supervision loop, only when `WITH_PASEO=true`.
-11. **Start the T3 Code server** (`t3 serve` on the tailnet address, port 3773) under a supervision loop, only when `WITH_T3CODE=true`.
-12. **`wait` on `tailscaled`.**
+3. **Sync `config/`** into `/home/dev` — see [Config as code](#config-as-code).
+4. **Start `tailscaled` and `tailscale up --ssh`.**
+5. **Start `dockerd`**, only when `WITH_DOCKER=true` and the engine is in the image.
+6. **Run `bootstrap-toolchain.sh`** as the `dev` user.
+7. **Run `link-shims`** to mirror mise's shims into `/usr/local/bin`.
+8. **Authenticate `gh`**, then set the git identity, then install the signing key.
+9. **Start the Paseo daemon** under a supervision loop, only when `WITH_PASEO=true`.
+10. **Start the T3 Code server** (`t3 serve` on the tailnet address, port 3773) under a supervision loop, only when `WITH_T3CODE=true`.
+11. **`wait` on `tailscaled`.**
 
 On a native VM, `devaloy-boot.service` runs the same steps in the same order through `lib/steps/native-boot.sh`, and systemd starts `tailscaled`, `dockerd`, Paseo and T3 Code in place of the entrypoint. See [Install on a VM](install-on-a-vm.md).
 
@@ -169,8 +168,8 @@ hand-made on a box that might be rebuilt tomorrow:
 config/
   zsh/zshrc            -> ~/.zshrc
   claude/              -> ~/.claude/     (settings.json, CLAUDE.md, statusline.sh, hooks/)
-  codex/               -> ~/.codex/      (config.toml, AGENTS.md, hooks.json, rules/)
-  bin/                 -> ~/.local/bin/  (agent-push — shared by both agents)
+  codex/               -> ~/.codex/      (config.toml, AGENTS.md, rules/)
+  bin/                 -> ~/.local/bin/  (usage, kp and other shared scripts)
 ```
 
 Two config directories deliberately stay out of this sync: the entrypoint copies

@@ -343,22 +343,6 @@ Three things to get right on the second box:
 
 Under Dokploy, set `DEVALOY_NAME` in the Environment tab. Dokploy already gives each app its own volume prefix via `-p`, so there the key is doing the container name, the hostname and the tailnet node.
 
-## (Optional) phone push notifications
-
-Because you are not sitting in front of this box, nothing tells you when an agent
-**blocks for permission** or **finishes a long turn**. Set a single `.env`
-variable and it sends one [ntfy](https://ntfy.sh) push to your phone per session
-— repo, state, elapsed — that updates in place:
-
-```sh
-NTFY_TOPIC=$(openssl rand -hex 16)   # this string IS the credential — keep it long and random
-```
-
-Redeploy, then subscribe to that topic in the ntfy app. Off by default; metadata
-only, never prompt or code. Full details — security model, quota, tuning, and the
-Android-16 caveat — are in
-[docs/wiki/push-notifications.md](docs/wiki/push-notifications.md).
-
 ## (Optional) Infisical secrets
 
 The [Infisical CLI](https://infisical.com/docs/cli/overview) (`infisical`) is on
@@ -857,8 +841,8 @@ you set up by hand on a box you might rebuild tomorrow:
 config/
   zsh/zshrc            -> ~/.zshrc
   claude/              -> ~/.claude/     (settings.json, CLAUDE.md, statusline.sh, hooks/)
-  codex/               -> ~/.codex/      (config.toml, AGENTS.md, hooks.json, rules/)
-  bin/                 -> ~/.local/bin/  (agent-push — shared by both)
+  codex/               -> ~/.codex/      (config.toml, AGENTS.md, rules/)
+  bin/                 -> ~/.local/bin/  (usage, kp and other shared scripts)
   paseo/config.json    -> ~/.paseo/config.json   (only with WITH_PASEO=true)
 ```
 

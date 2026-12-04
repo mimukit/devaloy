@@ -38,8 +38,6 @@ it when it stops answering.
 - [Migrate the box to a new host](migrate-to-a-new-host.md) — re-enroll fresh,
   or move the `home` and `tailscale-state` volumes across.
 - [Set up the Cloudflare API token](set-up-the-cloudflare-token.md) — one user token for `wrangler` and `cf`, the permissions it needs, and why the account comes from each project.
-- [Turn on phone push notifications](push-notifications.md) — one ntfy push per
-  agent session when it blocks or finishes.
 - [Connect the Paseo apps](connect-the-paseo-apps.md) — the optional
   `WITH_PASEO=true` daemon, for the phone, desktop, browser and CLI clients.
 - [Connect the T3 Code apps](connect-the-t3-code-apps.md) — the optional `WITH_T3CODE=true` server, paired with the desktop app on your laptop and the phone app over Tailscale.

@@ -139,8 +139,6 @@ backup.
   [6](../../README.md#6-optional-git-identity-and-signed-commits).
 - [Size the container resource limits](vm-resource-limits.md), especially on a
   host shared with anything you care about.
-- [Turn on push notifications](push-notifications.md) so you know when an agent
-  blocks for permission.
 - Read the [Architecture](architecture.md) page before changing anything.
 
 _Verified against `main`@`b6bc42b` on 2026-08-25._
