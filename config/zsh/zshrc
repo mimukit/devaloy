@@ -81,16 +81,14 @@ bindkey '^[[1;5D' backward-word
 # --- prompt --------------------------------------------------------------
 # Inside a git checkout the path is shown relative to the repo, named after the
 # main checkout: ~/worktrees/growaloy/issue-19-send-through-.../src shows as
-# growaloy/src, because a worktree's directory repeats its branch name. Long
-# branch names are cut to PROMPT_BRANCH_MAX characters; the */+ dirty markers
-# stay visible. Outside a repo the path is %~ as usual.
-PROMPT_BRANCH_MAX=${PROMPT_BRANCH_MAX:-24}
+# growaloy/src, because a worktree's directory repeats its branch name. The
+# branch name is shown in full. Outside a repo the path is %~ as usual.
 autoload -Uz vcs_info
 zstyle ':vcs_info:*' enable git
 zstyle ':vcs_info:git:*' check-for-changes true
 zstyle ':vcs_info:git:*' unstagedstr '*'
 zstyle ':vcs_info:git:*' stagedstr '+'
-# Two messages: the branch (truncated in precmd) and the markers.
+# Two messages: the branch and the */+ dirty markers.
 zstyle ':vcs_info:git:*' formats '%b' '%u%c'
 zstyle ':vcs_info:git:*' actionformats '%b' '|%a%u%c'
 precmd() {
@@ -105,7 +103,7 @@ precmd() {
   local sub=${PWD#$top}
   _prompt_dir="${${common:t}%.git}${sub}"
   _prompt_dir=${_prompt_dir//\%/%%}
-  _prompt_git=" %F{yellow}%${PROMPT_BRANCH_MAX}>…>${vcs_info_msg_0_//\%/%%}%<<${vcs_info_msg_1_}%f"
+  _prompt_git=" %F{yellow}${vcs_info_msg_0_//\%/%%}${vcs_info_msg_1_}%f"
 }
 setopt PROMPT_SUBST
 # %(?..) marks a non-zero exit — worth seeing when you scroll back a session
