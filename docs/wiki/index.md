@@ -37,6 +37,7 @@ it when it stops answering.
   `devaloy update`, `skmi`, or an edit to `bootstrap-toolchain.sh`.
 - [Migrate the box to a new host](migrate-to-a-new-host.md) — re-enroll fresh,
   or move the `home` and `tailscale-state` volumes across.
+- [Set up the GitHub credentials](set-up-github-credentials.md) — make `GITHUB_TOKEN`, `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` and `GIT_SIGNING_SSH_KEY` for a GitHub account, then check that commits show as Verified.
 - [Set up the Cloudflare API token](set-up-the-cloudflare-token.md) — one user token for `wrangler` and `cf`, the permissions it needs, and why the account comes from each project.
 - [Connect the Paseo apps](connect-the-paseo-apps.md) — the optional
   `WITH_PASEO=true` daemon, for the phone, desktop, browser and CLI clients.
