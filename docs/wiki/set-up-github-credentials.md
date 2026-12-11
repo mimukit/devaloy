@@ -28,11 +28,14 @@ Use a classic personal access token.
    | `read:org` | See repos that an organization owns |
    | `workflow` | Let an agent edit `.github/workflows` |
    | `admin:ssh_signing_key` | Let the boot register the signing key from step 3 |
+   | `gist` | Let an agent upload images to a gist and link them in GitHub issues |
 
 5. Click **Generate token**.
 6. Copy the `ghp_...` value into `GITHUB_TOKEN=`. GitHub shows the value only once.
 
-A fine-grained token also works. Give it **Contents**, **Pull requests** and **SSH signing keys**, each with read and write access. You then have to add every new repo to the token by hand.
+To add a scope to a classic token that you already use, open the token at https://github.com/settings/tokens, select the scope, and click **Update token**. The `ghp_...` value stays the same, so `.env` needs no change.
+
+A fine-grained token also works. Give it the repository permissions **Contents**, **Issues** and **Pull requests**, and the account permissions **Gists** and **SSH signing keys**, each with read and write access. You then have to add every new repo to the token by hand.
 
 Do not use the output of `gh auth token`. That is a `gho_` OAuth token issued to the GitHub CLI app, not a personal access token. It does not appear on the tokens page, its scopes change only through a new browser login, and revoking it logs `gh` out on every machine where you use it.
 
