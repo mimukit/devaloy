@@ -35,6 +35,8 @@ DEVALOY_LIB="${DEVALOY_LIB:-/usr/local/lib/devaloy}"
 . "${DEVALOY_LIB}/steps/common.sh"
 # shellcheck source=lib/steps/env.sh
 . "${DEVALOY_LIB}/steps/env.sh"
+# shellcheck source=lib/steps/network.sh
+. "${DEVALOY_LIB}/steps/network.sh"
 # shellcheck source=lib/steps/tailscale.sh
 . "${DEVALOY_LIB}/steps/tailscale.sh"
 # shellcheck source=lib/steps/toolchain.sh
@@ -54,6 +56,14 @@ PASEO_PORT=6767
 T3CODE_PORT=3773
 
 native_boot() {
+  # --- TCP congestion control (first, as in entrypoint.sh) ---
+  # Here it sets the VM's own default. tailscaled is already running and keeps
+  # its sockets, but it does not carry the T3 Code or Paseo traffic: those
+  # servers own their TCP sockets, and their units start after this one. A
+  # change by hand reaches them only after
+  # 'sudo systemctl restart devaloy-t3code devaloy-paseo'.
+  step_tcp_congestion
+
   # --- the dev shell, secrets and dotfiles ---
   step_shell_env
   step_browser_env

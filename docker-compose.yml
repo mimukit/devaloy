@@ -337,6 +337,11 @@ services:
       # runs `rex server start` as dev. The server opens no port: clients
       # reach it over Tailscale SSH. Only a rebuild moves the build arg.
       - WITH_REX=${WITH_REX:-false}
+      # TCP congestion control for this container's network namespace. The
+      # entrypoint writes it before any server starts; see
+      # lib/steps/network.sh. `-` and not `:-` on purpose: unset gives bbr,
+      # and an empty value in .env turns the step off, like `off` does.
+      - DEVALOY_TCP_CC=${DEVALOY_TCP_CC-bbr}
     volumes:
       - home:/home/dev
       # Node identity lives here. Lose it and the box rejoins as a new machine.
