@@ -41,5 +41,17 @@
     "type": "command",
     "command": "bash \"$HOME/.claude/statusline.sh\""
   },
-  "awaySummaryEnabled": false
+  "awaySummaryEnabled": false,
+  "disableBundledSkills": true,
+  "disableArtifact": true,
+  "disableWorkflows": true,
+  "skillOverrides": {
+    "motionkit": "name-only",
+    "seokit": "name-only",
+    "dbkit": "name-only",
+    "designkit": "name-only",
+    "rex": "name-only",
+    "devaloy-fleet": "name-only",
+    "devaloy-clean": "name-only"
+  }
 }
