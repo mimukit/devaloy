@@ -19,6 +19,8 @@ DEVALOY_LIB="${DEVALOY_LIB:-/usr/local/lib/devaloy}"
 . "${DEVALOY_LIB}/steps/common.sh"
 # shellcheck source=lib/steps/env.sh
 . "${DEVALOY_LIB}/steps/env.sh"
+# shellcheck source=lib/steps/network.sh
+. "${DEVALOY_LIB}/steps/network.sh"
 # shellcheck source=lib/steps/tailscale.sh
 . "${DEVALOY_LIB}/steps/tailscale.sh"
 # shellcheck source=lib/steps/docker.sh
@@ -37,6 +39,14 @@ DEVALOY_LIB="${DEVALOY_LIB:-/usr/local/lib/devaloy}"
 . "${DEVALOY_LIB}/steps/t3-claude-usage.sh"
 # shellcheck source=lib/steps/rex.sh
 . "${DEVALOY_LIB}/steps/rex.sh"
+
+# --- TCP congestion control (first, before any server opens a socket) ---
+# A TCP socket keeps the algorithm it was created with, and a listener hands
+# its own to every connection it accepts. So this runs before tailscaled,
+# dockerd, Paseo and T3 Code start: set later, it would reach only sockets
+# opened after a restart of each one. It needs nothing from the steps below
+# and never fails the boot. See lib/steps/network.sh.
+step_tcp_congestion
 
 # --- the dev shell, secrets and dotfiles (before tailscaled) ---
 step_shell_env

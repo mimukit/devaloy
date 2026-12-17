@@ -197,6 +197,16 @@ The three exports, only present when the key is on:
 
 Flipping it does not re-run the toolchain bootstrap, because Rex comes from the image, not from `mise`. A restart with the new value is enough when the image already has Rex.
 
+### Network
+
+| Variable | Default | Effect |
+|---|---|---|
+| `DEVALOY_TCP_CC` | `bbr` | The TCP congestion control the boot writes to `net.ipv4.tcp_congestion_control`, first in the boot, before any server opens a socket. In a container it sets the container's network namespace; on a native VM it sets the VM's default. `off` leaves the current default. In `.env` an empty value also means off; in `/etc/devaloy/env` an empty value becomes `bbr` on the next installer run. |
+
+A container cannot load kernel modules. When the algorithm is missing from `/proc/sys/net/ipv4/tcp_available_congestion_control`, the boot logs one `WARNING` and keeps the current algorithm. For `bbr`, the fix is on the host: put `tcp_bbr` in `/etc/modules-load.d/tcp-bbr.conf`, run `modprobe tcp_bbr`, then restart the container. On a native VM the boot runs `modprobe tcp_bbr` itself on every boot, and warns only when the kernel has no such module. The VM needs no `/etc/sysctl.d` entry, and the boot overwrites one unless the key is `off`.
+
+To check a box, run `cat /proc/sys/net/ipv4/tcp_congestion_control` in the container or on the VM. A server that was already running keeps its algorithm: after a change on a VM, run `sudo systemctl restart devaloy-boot devaloy-t3code devaloy-paseo`.
+
 ## Build arguments
 
 | Argument | Default | Effect |
@@ -366,7 +376,7 @@ Flags go after `bash -s --` when the script is piped.
 | `ALLOW_NON_TAILNET` | unset | `1` lets `--lockdown` run with no SSH session found, or from a non-tailnet address. Not stored. |
 | `DEVALOY_SRC` | unset | Test only: the clone URL or path, used for the first clone and on a re-run only when set. |
 
-Each `WITH_*` takes only `true` or `false`. The installer also stores `GITHUB_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLOUDFLARE_API_TOKEN`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `DOKPLOY_URL`, `DOKPLOY_API_KEY`, `DEVALOY_REPOS`, `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_SIGNING_SSH_KEY`, `WITH_PASEO_WEB_UI`, `PASEO_PASSWORD`, `PASEO_PLUGINS` and `MISE_NODE_VERSION`, with the meanings in [Environment variables](#environment-variables).
+Each `WITH_*` takes only `true` or `false`. The installer also stores `GITHUB_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLOUDFLARE_API_TOKEN`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `DOKPLOY_URL`, `DOKPLOY_API_KEY`, `DEVALOY_REPOS`, `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_SIGNING_SSH_KEY`, `WITH_PASEO_WEB_UI`, `PASEO_PASSWORD`, `PASEO_PLUGINS`, `MISE_NODE_VERSION` and `DEVALOY_TCP_CC` (default `bbr`), with the meanings in [Environment variables](#environment-variables).
 
 `/etc/devaloy/env` holds every key above except `ALLOW_NON_TAILNET` and `DEVALOY_SRC`, plus `RUNTIME=native`. It is root-owned, mode 0600, and every value is double-quoted in systemd's `EnvironmentFile=` syntax. The precedence on each run: a non-empty environment variable overwrites the file value, an empty or unset one keeps it, and a key in neither takes the default. To clear a value, edit the file and run `sudo systemctl restart devaloy-boot`. A key you add by hand is kept.
 
