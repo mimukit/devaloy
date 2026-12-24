@@ -56,6 +56,8 @@ Every later `up` needs both `-f` flags, or the next recreate drops the device. T
 COMPOSE_FILE=docker-compose.yml:docker-compose.kvm.yml
 ```
 
+Dokploy ignores `COMPOSE_FILE`, because it runs compose with its own `-f ./docker-compose.yml`. For a Dokploy deploy, set the compose app's custom command to `compose -p <appName> --env-file .env -f ./docker-compose.yml -f ./docker-compose.kvm.yml up -d --build --remove-orphans`, then redeploy.
+
 The first boot after the change installs Java 17, the Android SDK, the AVD `devaloy-35` and Maestro into the home volume. The Java install is part of the normal toolchain step. The rest runs in the background after T3 Code and Paseo start, so the box is usable while it downloads. On a cold volume it takes a few minutes; follow it with `docker logs -f devaloy` and wait for `Android SDK ready`.
 
 ## 3. Check the box
@@ -95,10 +97,12 @@ Let the app on the emulator reach Metro on the box, then run a flow:
 
 ```sh
 adb reverse tcp:8081 tcp:8081
-maestro test flow.yaml
+maestro test --test-output-dir /tmp/maestro-out flow.yaml
 ```
 
-Take a screenshot in a flow with `takeScreenshot`, or from the shell with `adb exec-out screencap -p > /tmp/screen.png`. Switch to dark mode with `adb shell cmd uimode night yes`. Save the log with `adb logcat -d > /tmp/logcat.txt`.
+To load an Expo dev client from Metro, start the flow with `openLink` on `exp+<slug>://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081`. Do not put `launchApp` with `clearState: true` before it: in the spike for plan 0019 the app then stayed on the dev launcher. On the first load, the dev menu shows a sheet with a "Continue" button, so tap it with `optional: true`.
+
+Take a screenshot in a flow with `takeScreenshot`. Maestro writes it into the `--test-output-dir` folder, or into `~/.maestro/tests/` when you do not give one. From the shell, use `adb exec-out screencap -p > /tmp/screen.png`. Switch to dark mode with `adb shell cmd uimode night yes`. Save the log with `adb logcat -d > /tmp/logcat.txt`.
 
 Stop the emulator when you are done:
 

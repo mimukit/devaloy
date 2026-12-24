@@ -89,6 +89,31 @@ Run this in a throwaway saasaloy project under `.dev/` in the saasaloy repo.
 
 Done when the emulator boots in less than 2 minutes, both PNGs show the sign-in screen with correct NativeWind 5 styles under the swiftshader GPU, and logcat has no fatal error. Record the times in this plan.
 
+### Phase 2 results, 2026-12-24
+
+Done. All three conditions pass. The run used the project `.dev/android-0019` in the saasaloy worktree for PR #440 (commit `4d3cc5de`), made with the commands in saasaloy's QA plan 0151. The flow, both PNGs and the logs are in `.dev/android-0019/spike-0019/` in that worktree.
+
+| Measure | Result |
+| --- | --- |
+| Cold boot to `sys.boot_completed=1` | 33 s (target: less than 120 s) |
+| First `expo run:android` (prebuild, Gradle, install) | 685 s |
+| Memory `used` (from `free -m`, 5 s samples) | 7,956 MB before the build with the emulator up, 20,494 MB peak |
+| Disk added by the first build | NDK 27.1 and CMake 3.22.1 take the SDK from 4.9 GB to 7.2 GB; `~/.gradle` is 4.1 GB |
+| First Metro bundle | 12.9 s, 2,267 modules |
+| Maestro sign-in flow, warm | 17 s |
+| Fatal lines in logcat | 0 |
+
+Host work for Phase 0: the udev rule went on `brainaloy-metal`. Dokploy runs compose with only `-f ./docker-compose.yml`, so `COMPOSE_FILE` in `.env` has no effect there. The Dokploy custom command for the `devaloy-metal` compose now adds `-f ./docker-compose.kvm.yml`.
+
+Findings:
+
+- Step 3 is wrong as written. The windowed `qemu-system-x86_64` lists 23 missing libraries, but they are the emulator's own bundled libraries, which the launcher adds at run time. With `LD_LIBRARY_PATH` set to `emulator/lib64`, `lib64/qt/lib` and `lib64/gles_swiftshader`, the headless binary that `-no-window` runs has no missing library. The windowed binary needs only `libxkbfile1`. `config/apt/android.txt` needs no change.
+- Open the dev client with `exp+<slug>://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081`. Two flows that started with `launchApp: {clearState: true}` stayed on the dev launcher, and Metro got no request. The same link worked from `adb shell am start` and then from Maestro without `launchApp`. I did not isolate the cause.
+- The first load shows the dev menu sheet with a "Continue" button. The flow taps it with `optional: true`.
+- Maestro 2.14 writes `takeScreenshot` into its test output folder, not the current directory. Pass `--test-output-dir` to get the PNG at a known path. The folder under `~/.maestro/tests/` grows with each run.
+- Night mode changes the app colors through NativeWind with no reload. Prebuild warns that `userInterfaceStyle` needs `expo-system-ui`; that is a saasaloy item for Phase 3.
+- Logcat has one `ReactNoCrashSoftException` from `onWindowFocusChange` before the React context is ready. It is not fatal.
+
 ## Phase 3: Hand the loop to the project
 
 This phase belongs to saasaloy, filed as an issue there, not to devaloy:
