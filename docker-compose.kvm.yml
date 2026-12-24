@@ -1,0 +1,27 @@
+# Passes the host's /dev/kvm into the box, for the Android emulator
+# (WITH_ANDROID=true). An override, not part of docker-compose.yml, because
+# compose refuses to start a container when a listed device does not exist,
+# and an arm64 host, an Upstash Box and many VM hosts have no /dev/kvm.
+#
+# Use it on an x86_64 host whose CPU has virtualization on (`grep -c vmx
+# /proc/cpuinfo` or `svm` on AMD is not 0) and where /dev/kvm exists:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.kvm.yml up -d
+#
+# Compose appends this devices list to the one in docker-compose.yml, so the
+# box keeps /dev/net/tun. Every later `up` needs both -f flags, or the device
+# goes away on the next recreate. To make it the default for a checkout, put
+# `COMPOSE_FILE=docker-compose.yml:docker-compose.kvm.yml` in .env.
+#
+# Under sysbox-runc the host's kvm group is not mapped into the box, so the
+# device shows as nobody:nogroup and `group_add: kvm` gives no access. The host
+# sets /dev/kvm to mode 0666 with a udev rule instead. That lets every user on
+# the host create VMs; do it only on a host you use alone. The steps are in
+# docs/wiki/run-an-android-emulator.md.
+#
+# No --privileged and no extra capability: the device entry is all the
+# emulator needs.
+services:
+  devaloy:
+    devices:
+      - /dev/kvm:/dev/kvm

@@ -168,6 +168,12 @@ resolve_env() {
       *) die "${k}=${VAL[${k}]}: use true or false." ;;
     esac
   done
+  # WITH_ANDROID is not an install key here: the Android emulator needs
+  # /dev/kvm, and the key runs on the container runtime only for now (see
+  # android_on in lib/steps/common.sh). Say so rather than ignore it.
+  if [ "${WITH_ANDROID:-false}" = true ]; then
+    warn "WITH_ANDROID=true is skipped: the Android emulator is not supported on an Upstash Box yet."
+  fi
   case "${VAL[UPSTASH_HOME_MODE]}" in
     move|links) ;;
     *) die "UPSTASH_HOME_MODE=${VAL[UPSTASH_HOME_MODE]}: use move or links." ;;

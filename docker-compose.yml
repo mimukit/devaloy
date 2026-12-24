@@ -47,6 +47,17 @@ services:
         # makes the entrypoint export the browser defaults. One thing to set in
         # .env, two readers, like WITH_DOCKER.
         WITH_BROWSER: ${WITH_BROWSER:-false}
+        # Builds the shared libraries the Android emulator links into the
+        # image, so an agent can run an app on a headless emulator and drive it
+        # with Maestro. OFF by default. A BUILD arg like WITH_BROWSER, so you
+        # need `--build`. The same key is ALSO an environment variable further
+        # down: that half makes the bootstrap install the JDK, the Android SDK,
+        # the AVD and Maestro into the home volume (about 10 GB).
+        #
+        # The emulator also needs /dev/kvm. Start the box with the override
+        # docker-compose.kvm.yml to pass it in; see
+        # docs/wiki/run-an-android-emulator.md.
+        WITH_ANDROID: ${WITH_ANDROID:-false}
         # Installs the rex package from Rex's apt repo, for the Rex
         # terminal-session server. OFF by default. A BUILD arg like the two
         # above, so you need `--build`. The same key is ALSO an environment
@@ -327,6 +338,13 @@ services:
       # image was built without the libraries. Same one-key-two-readers shape
       # as WITH_DOCKER: only a rebuild moves the build arg.
       - WITH_BROWSER=${WITH_BROWSER:-false}
+      # The runtime half of the WITH_ANDROID build arg. Read by
+      # bootstrap-toolchain.sh, which installs the JDK, the Android SDK, the
+      # devaloy-35 AVD and Maestro into the home volume, and by entrypoint.sh,
+      # which exports ANDROID_HOME and the SDK paths into every shell and warns
+      # when /dev/kvm or the image libraries are missing. Container only, and
+      # x86_64 only.
+      - WITH_ANDROID=${WITH_ANDROID:-false}
       # Where 127.0.0.1:5435 inside the box leads: the box's own development
       # Postgres, as host:port. Empty means no forward. Read by entrypoint.sh;
       # see lib/steps/db-forward.sh. `docker compose up -d` picks up a change,

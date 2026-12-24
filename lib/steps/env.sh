@@ -53,6 +53,48 @@ export MISE_MINIMUM_RELEASE_AGE=0s
 # connected. Raising is unprivileged; only lowering needs CAP_SYS_RESOURCE.
 echo 0 > /proc/self/oom_score_adj 2>/dev/null || true
 EOF
+  step_android_env
+}
+
+# --- Android SDK paths (only when WITH_ANDROID applies, see android_on) ---
+# The SDK lives in the home volume, where bootstrap-toolchain.sh puts it, and
+# its tools are not mise shims, so every shell needs the paths. Appended, not
+# prepended: nothing here should shadow a tool of the same name in mise or
+# /usr/bin. Written before the toolchain runs, like the browser defaults, because
+# none of it needs the SDK to be present yet.
+#
+#   ANDROID_HOME, ANDROID_SDK_ROOT   The SDK root. Gradle, Expo and the emulator
+#                                    read the first; older tools read the second.
+#   JAVA_HOME                        The mise JDK from optional/android.toml.
+#                                    Gradle and sdkmanager want a real path, and
+#                                    temurin-17 is the symlink mise keeps to the
+#                                    newest 17.x it installed.
+#   MAESTRO_CLI_NO_ANALYTICS         Turns off Maestro's usage analytics.
+#   MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED
+#                                    Stops a notice box on the first run that
+#                                    an agent would read as command output.
+step_android_env() {
+  android_on || return 0
+  cat >> "${ENV_SNIPPET}${STAGED}" <<'EOF'
+
+# Android SDK (WITH_ANDROID=true). See docs/wiki/run-an-android-emulator.md.
+export ANDROID_HOME="$HOME/.local/share/android-sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+if [ -d "$HOME/.local/share/mise/installs/java/temurin-17" ]; then
+  export JAVA_HOME="$HOME/.local/share/mise/installs/java/temurin-17"
+fi
+for _devaloy_dir in "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" \
+  "$ANDROID_HOME/cmdline-tools/latest/bin"; do
+  case ":$PATH:" in
+    *":$_devaloy_dir:"*) ;;
+    *) PATH="$PATH:$_devaloy_dir" ;;
+  esac
+done
+unset _devaloy_dir
+export PATH
+export MAESTRO_CLI_NO_ANALYTICS=1
+export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
+EOF
 }
 
 # --- browser defaults (only when WITH_BROWSER=true) ---

@@ -31,6 +31,7 @@ it when it stops answering.
   `WITH_DOCKER=true` daemon, where repos go, and how to reach a port.
 - [Run worktrees in parallel](run-worktrees-in-parallel.md) — `wtports` gives each linked worktree its own dev ports, and `wtforward` opens them at `localhost` on the laptop.
 - [Set up a parallel worktree session](set-up-a-parallel-worktree-session.md) — the full procedure to run the main checkout and several linked worktrees at once, with the memory sizing and the start order.
+- [Run an Android emulator](run-an-android-emulator.md): the optional `WITH_ANDROID=true` build, the host's `/dev/kvm` and the `docker-compose.kvm.yml` override, and how an agent boots the emulator and drives an app with Maestro.
 - [Lock down the host firewall](lock-down-the-host-firewall.md) — the other
   host-side script, and the two guards that stop it locking you out.
 - [Update the toolchain](update-the-toolchain.md) — which command updates what:

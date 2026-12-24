@@ -68,7 +68,7 @@ The boot check that runs the toolchain bootstrap only when the toolset hash diff
 _Avoid: revision bump, install marker_
 
 ### Build flag
-A `WITH_*` key in `.env` (`WITH_DOCKER`, `WITH_BROWSER`, `WITH_PASEO`, `WITH_T3CODE`) that turns on an optional part of the box.
+A `WITH_*` key in `.env` (`WITH_DOCKER`, `WITH_BROWSER`, `WITH_ANDROID`, `WITH_PASEO`, `WITH_T3CODE`) that turns on an optional part of the box.
 _Avoid: feature flag, WITH_* key, option_
 
 ### Config sync

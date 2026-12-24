@@ -1,0 +1,17 @@
+# OPTIONAL: the headless Android emulator (WITH_ANDROID=true).
+#
+# bootstrap-toolchain.sh copies this file to ~/.config/mise/conf.d/ when the key
+# is on and deletes it when the key is off. See optional/paseo.toml for why the
+# optional tools live in fragments instead of config.toml.
+#
+# The JDK half of the feature. sdkmanager, avdmanager, Gradle (for
+# `expo run:android`) and Maestro all need Java 17 or later. The SDK, the AVD
+# and Maestro are not mise tools: bootstrap-toolchain.sh installs them after
+# `mise install`, at the pins at the top of that script. The shared libraries
+# the emulator loads are config/apt/android.txt, built into the image.
+#
+# temurin-17 tracks the newest 17.x on `devaloy update`, like the other tools
+# that track a line rather than a build.
+
+[tools]
+java = "temurin-17"

@@ -71,6 +71,36 @@ browser_up() {
   dpkg -s libnss3 >/dev/null 2>&1
 }
 
+# The Android emulator (WITH_ANDROID). Not doctor_gated: the key is read from
+# runtime-flags, where the boot writes the applied value (false on a VM, an
+# Upstash Box or a host that is not x86_64), and an image built before the key
+# has no WITH_ANDROID line in build-flags. The detail names the first part that
+# fails, because each has a different fix: a rebuild, the host's /dev/kvm, or a
+# rerun of the bootstrap.
+doctor_android() {
+  local sdk="${ANDROID_HOME:-${HOME}/.local/share/android-sdk}" accel
+  if [ "$(runtime_flag WITH_ANDROID)" != "true" ]; then
+    doctor_row off 'android emulator' 'WITH_ANDROID is off'
+  elif [ "$(build_flag WITH_ANDROID)" != "true" ]; then
+    doctor_row broken 'android emulator' 'WITH_ANDROID=true but the image has no emulator libraries, so rebuild with --build'
+  elif [ ! -e /dev/kvm ]; then
+    doctor_row broken 'android emulator' 'no /dev/kvm, so start the box with docker-compose.kvm.yml'
+  elif [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+    doctor_row broken 'android emulator' "cannot open /dev/kvm ($(stat -c '%A %U:%G' /dev/kvm)), so set mode 0666 on the host"
+  elif ! "${sdk}/platform-tools/adb" version >/dev/null 2>&1 ||
+    [ ! -x "${sdk}/emulator/emulator" ]; then
+    doctor_row broken 'android emulator' "no SDK in ${sdk}, so run devaloy update"
+  elif ! accel="$("${sdk}/emulator/emulator" -accel-check 2>&1)"; then
+    # The output is `accel:`, a number, the reason, then `accel`.
+    doctor_row broken 'android emulator' "emulator -accel-check failed: $(printf '%s\n' "${accel}" |
+      grep -vE '^(accel:?|[0-9]+)$' | head -n 1)"
+  elif ! maestro --version >/dev/null 2>&1; then
+    doctor_row broken 'android emulator' 'maestro does not run, so run devaloy update'
+  else
+    doctor_row ok 'android emulator' "KVM ok, maestro $(maestro --version 2>/dev/null | tail -n 1)"
+  fi
+}
+
 # --- native units -----------------------------------------------------------
 #
 # On a native VM the work the entrypoint does in a container belongs to systemd
@@ -457,6 +487,7 @@ doctor_collect() {
     doctor_gated WITH_DOCKER 'docker daemon' docker info
   fi
   doctor_gated WITH_BROWSER 'browser capture' browser_up
+  doctor_android
   # Rex, from the runtime flags. Only the package is checked: a client that
   # finds no server starts one, so a missing server is not a fault.
   if [ "$(runtime_flag WITH_REX)" != "true" ]; then

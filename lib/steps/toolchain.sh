@@ -32,6 +32,34 @@ step_browser_libs_check() {
   fi
 }
 
+# WITH_ANDROID has two halves like WITH_BROWSER, and a third thing no build can
+# add: /dev/kvm, which the host passes in with docker-compose.kvm.yml. The
+# bootstrap installs the SDK without either, so each gap is a warning here and
+# a broken row in `devaloy doctor`, never a failed boot. The build half is read
+# from build-flags rather than probed with dpkg, because the libraries in
+# config/apt/android.txt also arrive with other packages.
+step_android_check() {
+  [ "${WITH_ANDROID:-false}" = "true" ] || return 0
+  if ! android_on; then
+    log "WARNING: WITH_ANDROID=true is ignored: the Android emulator runs on the"
+    log "WARNING: container runtime on x86_64 only (this is ${RUNTIME}, $(uname -m))."
+    return 0
+  fi
+  if [ "$(sed -n 's/^WITH_ANDROID=//p' "${BUILD_FLAGS_FILE}" 2>/dev/null | head -1)" != "true" ]; then
+    log "WARNING: WITH_ANDROID=true but this image was built without the emulator"
+    log "WARNING: libraries. WITH_ANDROID is also a BUILD argument: redeploy with --build."
+  fi
+  if [ ! -e /dev/kvm ]; then
+    log "WARNING: WITH_ANDROID=true but there is no /dev/kvm, so the emulator cannot"
+    log "WARNING: boot. Start the box with docker-compose.kvm.yml; see"
+    log "WARNING: docs/wiki/run-an-android-emulator.md."
+  elif ! as_dev 'test -r /dev/kvm && test -w /dev/kvm'; then
+    log "WARNING: /dev/kvm is here but ${DEV_USER} cannot open it ($(stat -c '%A %U:%G' /dev/kvm))."
+    log "WARNING: On the host, set it to mode 0666 with a udev rule; see"
+    log "WARNING: docs/wiki/run-an-android-emulator.md."
+  fi
+}
+
 # The runtime keys, recorded for every process that is not a child of this
 # script. The keys live in PID 1's environment, and no shell on the box inherits
 # it, so `devaloy update` used to run the bootstrap with both keys unset. The
@@ -66,6 +94,9 @@ step_runtime_flags() {
       "${WITH_DOCKER:-false}" "${WITH_REX:-false}"
     printf 'WITH_T3CODE_PROXY_CLAUDE_USAGE=%s\n' \
       "${WITH_T3CODE_PROXY_CLAUDE_USAGE:-false}"
+    # The applied value (android_on), not the raw key: `devaloy update` and
+    # `devaloy doctor` read this line, and on a VM the key must stay off.
+    if android_on; then echo 'WITH_ANDROID=true'; else echo 'WITH_ANDROID=false'; fi
     [ -z "${DEVALOY_SLIM:-}" ] || printf 'DEVALOY_SLIM=%s\n' "${DEVALOY_SLIM}"
     [ -z "${DEVALOY_DB_UPSTREAM:-}" ] ||
       printf 'DEVALOY_DB_UPSTREAM=%s\nDEVALOY_DB_PORT=%s\n' \
@@ -107,6 +138,7 @@ step_toolchain() {
       WITH_PASEO='${WITH_PASEO:-false}' \
       WITH_BROWSER='${WITH_BROWSER:-false}' \
       WITH_T3CODE='${WITH_T3CODE:-false}' \
+      WITH_ANDROID='$(android_on && echo true || echo false)' \
       DEVALOY_SLIM='${DEVALOY_SLIM:-false}' \
       /usr/local/bin/bootstrap-toolchain.sh"; then
     # shellcheck disable=SC2034  # as above.

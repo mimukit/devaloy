@@ -189,6 +189,32 @@ The three exports, only present when the key is on:
 | `PLAYWRIGHT_MCP_SANDBOX` | probed: `true` under runc, `false` under sysbox-runc | Playwright launches the bundled Chromium with `--no-sandbox` on Linux unless told otherwise. The sandbox needs a user namespace, so the entrypoint sets `true` only when `unshare -Ur true` passes as `dev`. Under sysbox-runc it fails, and `true` there stops every launch. |
 | `PLAYWRIGHT_MCP_OUTPUT_DIR` | `/tmp/playwright-cli` | A bare `screenshot` would otherwise write into `.playwright-cli/` under the current directory. |
 
+### Android emulator
+
+| Variable | Default | Effect |
+|---|---|---|
+| `WITH_ANDROID` | `false` | The runtime half of the build argument of the same name. Makes the bootstrap install Java 17 (`config/mise/optional/android.toml`), the Android SDK into `~/.local/share/android-sdk`, the AVD `devaloy-35` and Maestro, and makes the entrypoint export the SDK paths into `~/.devaloy_env`. Container on x86_64 only: on a native VM, an Upstash Box or an arm64 host the boot logs a warning and treats the key as `false`. Warns at boot when the image has no emulator libraries or the box has no usable `/dev/kvm`. See [Run an Android emulator](run-an-android-emulator.md). |
+
+Flipping it re-runs the toolchain bootstrap: the marker hash covers the `android.toml` fragment and the pins at the top of `bootstrap-toolchain.sh`. Setting it back to `false` uninstalls nothing.
+
+The pins, in `bootstrap-toolchain.sh`:
+
+| Download | Pin | Checked by |
+|---|---|---|
+| Android command-line tools | 22.0, build `15859902` | SHA-256 in the script |
+| Maestro | `2.14.0` | SHA-256 in the script |
+| `platform-tools`, `emulator`, `platforms;android-36`, `build-tools;36.0.0`, `system-images;android-35;google_apis;x86_64` | package paths; `sdkmanager` installs the newest revision of each | `sdkmanager`, against Google's repository index |
+
+The exports, only present when the key applies:
+
+| Export | Value |
+|---|---|
+| `ANDROID_HOME`, `ANDROID_SDK_ROOT` | `~/.local/share/android-sdk` |
+| `JAVA_HOME` | `~/.local/share/mise/installs/java/temurin-17`, when it exists |
+| `PATH` | appends `platform-tools`, `emulator` and `cmdline-tools/latest/bin` under the SDK |
+| `MAESTRO_CLI_NO_ANALYTICS` | `1` |
+| `MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED` | `true` |
+
 ### Rex terminal server
 
 | Variable | Default | Effect |
@@ -213,11 +239,12 @@ To check a box, run `cat /proc/sys/net/ipv4/tcp_congestion_control` in the conta
 |---|---|---|
 | `WITH_DOCKER` | `false` | Builds in Docker Engine, CLI, Compose and buildx, and adds `dev` to the `docker` group. About +460 MB on arm64 (918 MB to 1.38 GB, measured with Docker 29). Needs `DEVALOY_RUNTIME` or `DEVALOY_PRIVILEGED` set as well, or the daemon will not start. |
 | `WITH_BROWSER` | `false` | Builds in the shared libraries a headless Chromium needs, plus `ffmpeg`. About +430 MB on arm64 (660 MB to 1.09 GB, measured with Docker 29). The browser itself is not in the image: the same key, read at runtime, makes the bootstrap download it into the home volume (982 MB, measured). |
+| `WITH_ANDROID` | `false` | Builds in the shared libraries in `config/apt/android.txt` that the headless Android emulator links. The SDK and the system image are not in the image: the same key, read at runtime, makes the bootstrap install them into the home volume (about 10 GB). |
 | `WITH_REX` | `false` | Installs Rex from Superlogical's snapshot apt channel. The same key starts the server at runtime. |
 
-All three are read from `.env` like the variables above, but they are **build
+All four are read from `.env` like the variables above, but they are **build
 arguments** — `docker compose up -d` alone will not pick up a change to any
-of them. You need `docker compose up -d --build`. `WITH_BROWSER` and `WITH_REX`
+of them. You need `docker compose up -d --build`. `WITH_BROWSER`, `WITH_ANDROID` and `WITH_REX`
 are also read at runtime, and are listed above for that half.
 
 `WITH_PASEO` is the one to keep separate in your head. It looks like a sibling
@@ -252,6 +279,8 @@ Every management verb belongs to one command, `devaloy`. The five older names ar
 | `devaloy ram` (`devaloy-ram`) | Reclaims RAM inside the box. **Reports by default; needs `--apply` to act.** Restarts the Paseo daemon and its worker tree, and TERMs orphaned language servers (`ppid` 1, idle past `--age <minutes>`, default 60). Dev servers are listed, never killed. Takes `--paseo` or `--orphans` to run one half. `--t3` restarts the T3 Code server, which cancels its running turns; it never runs by default. Never touches `drop_caches`, which is not namespaced and would hit the whole host. |
 | `devaloy disk` (`devaloy-disk`) | Reclaims disk from the home volume, which `devaloy prune` does not cover. **Dry run by default; needs `--apply` to act.** Removes `node_modules` untouched for `--age <days>` (default 30), and the `node_modules` at the root of any linked worktree, whatever its age, whose tree is clean, whose `HEAD` has no commit missing from every remote, and in which no process has its cwd; the apply checks those three again before it deletes. It prunes dead git worktree records, and with `--caches` removes `~/.cache/pnpm`, `~/.npm/_npx`, `~/.local/share/pnpm/package-manager-store`, `~/.cache/mise` and `~/.cache/turbo`, runs `npm cache clean --force` and `pnpm store prune`, and removes each `~/.cache/ms-playwright` revision that no installed `playwright-core` names. `--logs <days>` (7 or more, off by default) also removes agent logs older than that: `*.jsonl` under `~/.codex/sessions`, each `~/.claude/projects/*/<uuid>.jsonl` with its `<uuid>/` directory, and files under `~/.t3/userdata/logs`. A deleted session can no longer be resumed. It never deletes the pnpm store, the aube store, mise installs (only `mise prune` touches them) or Claude agent memory, and the apply refuses any row under those paths. `--docker` hands off to `devaloy prune`, and `mise prune` reaps the stale tool versions that are usually the largest share. Lists linked worktrees but never deletes one, since it cannot tell a stale checkout from uncommitted work. |
 | `devaloy clean` | The routine reclaim: the disk half and the Docker half in one pass, with one report and one total. **Dry run by default; needs `--apply` to act.** It runs the `devaloy disk` and `devaloy prune` scans and applies from their rows, with no filter of its own. Download caches are on (`--no-caches` turns them off), build cache older than `24h` goes (`devaloy prune` keeps `168h`), images are dangling only unless `--all`, and agent logs stay off unless `--logs <days>`. `--age <days>` sets the `node_modules` age, default 30. With no Docker daemon the disk half still runs and the report says so. `--json` prints one JSON object (`disk`, `docker`, `totals`, each row `{type, path, size_kb, note}`, schema in the `lib/clean.sh` header) and nothing else on stdout. `--save <file>` writes the scanned rows. `--from <file>` uses those rows instead of a new scan: it refuses a file older than 60 minutes, and drops with a message each row with an unknown type, a path outside the home volume, or a path on the never-delete list. Without `--apply` it only reports. Build cache, image prune, `mise prune`, `pnpm store prune` and `npm cache clean` are not rows, so `--apply --from` still runs them. |
+| `maestro` | Drives an Android app on the emulator with YAML flows. Only with `WITH_ANDROID=true`. A link in `~/.local/bin` to `~/.local/share/maestro/bin/maestro`, mirrored into `/usr/local/bin`. Pinned in `bootstrap-toolchain.sh`. |
+| `emulator`, `adb`, `sdkmanager`, `avdmanager` | The Android SDK tools. Only with `WITH_ANDROID=true`. On `PATH` through `~/.devaloy_env`. See [Run an Android emulator](run-an-android-emulator.md). |
 | `playwright-cli` | Drives a headless Chromium. Only with `WITH_BROWSER=true`. `open <url>`, `screenshot` (prints a path under `/tmp/playwright-cli/`), `close`; `close-all` ends every session. Tracks latest `@playwright/cli` through `config/mise/optional/browser.toml`. |
 | `usage [--line \| --json] [--fetch \| --curl] [--force]` | `config/bin/usage`, alias `u`. Prints the Claude 5-hour and 7-day limits. With no flag, a coloured one-screen report; `--line` prints one line, and `--json` prints `{fetchedAtMs, source, utilization:{five_hour, seven_day}}`. A run without `--fetch` or `--curl` sends no request to Anthropic. It reads three caches and the newest reading wins: the last `rate_limit_event` of the default `claudeAgent` instance in `${T3CODE_HOME:-~/.t3}/userdata/logs/provider/events.*.log*` (files changed in the last 7 days), `~/.claude/usage-live-cache.json` (written by the status line), and `cachedUsageUtilization` in `~/.claude.json` (written on `/login`). The footer and `source` name it: `t3 log`, `statusline cache`, `account cache`, `live (claude -p)` or `live (curl)`. A window whose reset time has passed shows 0% with the reset time unknown, and `--json` marks it `"reset_inferred": true`. `--fetch` runs one real `claude -p --safe-mode` Haiku turn and reads its `rate_limit_event`; `--curl` sends a 1-token API request from curl and reads the rate-limit headers. Both write `~/.claude/usage-live-cache.json`, and both carry account risk: `--fetch` is automated Claude Code use that spends tokens, and `--curl` claims to be Claude Code, while [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) reserve the OAuth token for ordinary use of Claude Code. Both refuse when the newest reading is under 60 s old, print `usage: newest reading is <n> s old (<source>); use --force to fetch anyway` and exit `3`; `--force` skips that check. `--no-fetch` is accepted and does nothing. Exits `1` with no reading from any source, `2` on an unknown argument. |
 | `t3-claude-usage-proxy` | `config/bin/t3-claude-usage-proxy`, the Claude usage proxy. Node, no dependencies. Only with `WITH_T3CODE_PROXY_CLAUDE_USAGE=true`; a restart loop in `entrypoint.sh` starts it as `dev` and restarts it 10 s after an exit. Binds `127.0.0.1:8317` (`T3_CLAUDE_USAGE_PROXY_PORT`). Each request needs `Authorization: Bearer <key>`, the key from `~/.config/t3-claude-usage-proxy/key` (`T3_CLAUDE_USAGE_PROXY_KEY` overrides it); a wrong key gets `401`. `GET /v0/management/auth-files` returns one `provider: "claude"` file. `POST /v0/management/api-call` with a `url` whose path is `/api/oauth/usage` runs `usage --json` (`T3_CLAUDE_USAGE_PROXY_CMD`) and returns `status_code: 200` with the oauth/usage body; any other path returns `status_code: 404`, and a `usage` failure `status_code: 502`. `GET /v0/management/auth-files/models`, which T3 0.1.13 calls for an optional model list, gets `404` with no log line, and T3 then shows the limits without a model list. It never creates the key and exits `1` without one. It sends nothing out. It logs its start, errors and each 401 or other 404 to `/var/log/devaloy-claude-usage-proxy.log`. `devaloy doctor` and `devaloy status` show it as a `claude usage` row. |
@@ -380,7 +409,7 @@ Each `WITH_*` takes only `true` or `false`. The installer also stores `GITHUB_TO
 
 `/etc/devaloy/env` holds every key above except `ALLOW_NON_TAILNET` and `DEVALOY_SRC`, plus `RUNTIME=native`. It is root-owned, mode 0600, and every value is double-quoted in systemd's `EnvironmentFile=` syntax. The precedence on each run: a non-empty environment variable overwrites the file value, an empty or unset one keeps it, and a key in neither takes the default. To clear a value, edit the file and run `sudo systemctl restart devaloy-boot`. A key you add by hand is kept.
 
-`/opt/devaloy/build-flags` carries `WITH_DOCKER`, `WITH_BROWSER` and `RUNTIME`. The Dockerfile writes `RUNTIME=container`; the installer writes `RUNTIME=native`. The CLI and the boot steps read it to pick the native or the container path.
+`/opt/devaloy/build-flags` carries `WITH_DOCKER`, `WITH_BROWSER`, `WITH_ANDROID` and `RUNTIME`. The installer always writes `WITH_ANDROID=false`: the key is not supported on a VM yet, and the installer prints a warning when it is set. The Dockerfile writes `RUNTIME=container`; the installer writes `RUNTIME=native`. The CLI and the boot steps read it to pick the native or the container path.
 
 | Unit | Kind | Runs |
 |---|---|---|
@@ -457,7 +486,7 @@ on the box is pointless — the change is gone at the next redeploy, or the next
 
 | Path | Mode | Contents |
 |---|---|---|
-| `~/.devaloy_env` | default | `PATH`, the mise release-age exclusion, sources `~/.devaloy_secrets`, resets `oom_score_adj`; plus the three `PLAYWRIGHT_MCP_*` exports when `WITH_BROWSER=true` |
+| `~/.devaloy_env` | default | `PATH`, the mise release-age exclusion, sources `~/.devaloy_secrets`, resets `oom_score_adj`; plus the three `PLAYWRIGHT_MCP_*` exports when `WITH_BROWSER=true`, and the Android exports when `WITH_ANDROID=true` |
 | `~/.devaloy_secrets` | **600** | `GITHUB_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `PASEO_PASSWORD`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `CLOUDFLARE_API_TOKEN`, `DOKPLOY_URL`, `DOKPLOY_API_KEY` — each only written when set. Do not hand-edit it: the entrypoint deletes and rewrites it on every boot, which is what makes clearing a value in `.env` a real revocation. |
 | `~/.zshrc` | default | Copied from `config/zsh/zshrc` |
 | `~/.ssh/devaloy_signing` | **600** | The private signing key. Its `.pub` is derived beside it at the default mode. |
@@ -503,6 +532,9 @@ One more key is rewritten rather than set: `credential.https://<host>.helper`, f
 | `~/.local/share/mise/shims` | Where the toolchain actually lives |
 | `~/.local/share/mise/.devaloy-bootstrapped` | The toolset marker: 12 hex characters of a hash over the mise config the bootstrap installed, optional fragments included. Written last, and only on success. |
 | `~/.cache/ms-playwright` | The Chromium builds `playwright-cli` launches. Only with `WITH_BROWSER=true`. In the home volume, so it survives a redeploy; Playwright's installer removes builds no installed release links to, and `devaloy disk --caches` removes a revision that no `playwright-core/browsers.json` on the box names. |
+| `~/.local/share/android-sdk` | The Android SDK: command-line tools, platform tools, emulator, platform, build tools and the system image. About 10 GB. Only with `WITH_ANDROID=true`. Not removed when the key goes off; delete it by hand with `~/.android` and `~/.local/share/maestro`. |
+| `~/.android/avd/devaloy-35.avd` | The AVD the bootstrap creates. Recreated only when its system image is not the pinned one, so a hand edit to `config.ini` survives. |
+| `~/.local/share/maestro` | Maestro, replaced whole when the pin changes. |
 | `/tmp/playwright-cli` | Where a bare `playwright-cli screenshot` writes. Created by Playwright on first use. Not a volume: gone with the container. |
 | `/usr/local/bin` | The `link-shims` mirror. Outside the volume, so it is rebuilt each boot. |
 | `~/.config/mise/config.toml` | The declared toolset, copied from `config/mise/config.toml` on each boot. A `mise use -g` here is overwritten by the next one. |

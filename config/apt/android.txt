@@ -1,0 +1,20 @@
+# The WITH_ANDROID apt list: the shared libraries the Android emulator loads
+# on a minimal noble base. Same format as packages.txt: one package per line,
+# `#` comments, blank lines skipped. Installed only when WITH_ANDROID=true, by
+# the Dockerfile's android block. The native installer and the Upstash
+# installer do not support the key yet.
+#
+# From `ldd` on emulator 37.3.10 on 2026-12-23: the `emulator` launcher,
+# qemu/linux-x86_64/qemu-system-x86_64-headless (what `-no-window` runs) and
+# the libraries in lib64/ and lib64/gles_swiftshader/. Every other library they
+# need is in the emulator package itself or in the base image. The windowed
+# qemu-system-x86_64 also wants libxkbfile1, libsm6 and libice6; a box has no
+# display, so they are not here. Phase 2 of
+# docs/plans/0019-plan-android-emulator-2026-12-23.md boots the emulator and
+# adds what a running emulator loads with dlopen.
+#
+# The SDK, the system image and the JDK are not here: bootstrap-toolchain.sh
+# installs them into the home volume.
+libx11-6
+libxcb1
+libbsd0

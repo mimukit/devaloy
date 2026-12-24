@@ -61,6 +61,7 @@ From the image, available the moment you can log in:
 | Optional | the T3 Code server (`t3`), only when run with `WITH_T3CODE=true`. See [(Optional) the T3 Code apps](#optional-the-t3-code-apps). Installed from `mise`, not the image. |
 | Optional | Docker Engine and Compose (`docker`, `docker compose`, `docker buildx`), only when built with `WITH_DOCKER=true` — see [(Optional) Docker and Compose](#optional-docker-and-compose) |
 | Optional | headless browser capture (`playwright-cli` and a Chromium), only when built and run with `WITH_BROWSER=true` — see [(Optional) headless browser capture](#optional-headless-browser-capture). Libraries from the image, the CLI and the browser from `mise` into the home volume. |
+| Optional | A headless Android emulator (`emulator`, `adb`, `maestro`), only when built and run with `WITH_ANDROID=true` on an x86_64 host that passes in `/dev/kvm`. See [Run an Android emulator](docs/wiki/run-an-android-emulator.md). Libraries from the image, the JDK from `mise`, the SDK and Maestro into the home volume. |
 | Optional | The [Rex terminal server](#optional-rex-terminal-server), with `WITH_REX=true`. |
 
 From `mise` on first boot, into the home volume: `node` (LTS major pin), `pnpm`,
