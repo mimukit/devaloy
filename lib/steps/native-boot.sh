@@ -88,6 +88,7 @@ native_boot() {
 
   # --- mise bootstrap + pinned toolchain (runs as dev) ---
   step_browser_libs_check
+  step_android_check
   step_runtime_flags
   step_toolchain
   step_t3code_upgrade

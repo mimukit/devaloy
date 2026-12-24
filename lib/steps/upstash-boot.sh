@@ -443,6 +443,7 @@ upstash_boot() {
   # --- mise bootstrap + pinned toolchain (runs as the box user) ---
   step toolchain
   step_browser_libs_check
+  step_android_check
   step_runtime_flags
   step_toolchain
   if [ "${TOOLCHAIN_OK:-0}" != 1 ]; then

@@ -157,6 +157,18 @@ sys_browser_packages() { # sys_browser_packages REPO_DIR
   sys_ok "browser libraries present (the bootstrap fetches playwright-cli and Chromium)"
 }
 
+# WITH_ANDROID. The system half of the Android emulator: the shared libraries
+# its headless binary links. The SDK, the system image, the JDK and Maestro go
+# into the home volume, through bootstrap-toolchain.sh. Container only for now,
+# so there is no bookworm branch as there is for the browser list.
+sys_android_packages() { # sys_android_packages REPO_DIR
+  local pkgs
+  mapfile -t pkgs < <(pkg_list "$1/config/apt/android.txt")
+  [ "${#pkgs[@]}" -gt 0 ] || sys_die "config/apt/android.txt is empty or missing."
+  apt_ensure "${pkgs[@]}"
+  sys_ok "Android emulator libraries present (the bootstrap fetches the SDK and Maestro)"
+}
+
 # WITH_DOCKER. Needs sys_docker_repo first. docker-ce is the daemon,
 # docker-ce-cli the client, containerd.io the runtime under both. Neither
 # plugin comes with the others: without docker-compose-plugin there is no
@@ -292,7 +304,8 @@ sys_install_cli() {
 
 # --- build-flags ---------------------------------------------------------------
 
-# sys_build_flags DIR RUNTIME WITH_DOCKER WITH_BROWSER. What the box was built
+# sys_build_flags DIR RUNTIME WITH_DOCKER WITH_BROWSER [WITH_ANDROID]. What the
+# box was built
 # with, for `devaloy doctor`. "Docker is not reachable" is the same
 # observation whether the box never had Docker or the daemon died, and those
 # need opposite answers; this file says which was asked for. RUNTIME
@@ -305,7 +318,10 @@ sys_build_flags() {
     container|native|upstash) ;;
     *) sys_die "build-flags: RUNTIME=$2 is not container, native or upstash." ;;
   esac
+  # WITH_ANDROID is optional: the native and Upstash installers do not support
+  # the key, pass four arguments, and record false.
   put_content "$1/build-flags" 644 < <(
-    printf 'WITH_DOCKER=%s\nWITH_BROWSER=%s\nRUNTIME=%s\n' "$3" "$4" "$2")
-  sys_ok "build-flags: WITH_DOCKER=$3 WITH_BROWSER=$4 RUNTIME=$2"
+    printf 'WITH_DOCKER=%s\nWITH_BROWSER=%s\nWITH_ANDROID=%s\nRUNTIME=%s\n' \
+      "$3" "$4" "${5:-false}" "$2")
+  sys_ok "build-flags: WITH_DOCKER=$3 WITH_BROWSER=$4 WITH_ANDROID=${5:-false} RUNTIME=$2"
 }

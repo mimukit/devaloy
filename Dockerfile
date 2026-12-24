@@ -171,6 +171,28 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # --- OPTIONAL: headless browser capture. END ---
 
 # ---------------------------------------------------------------------------
+# OPTIONAL: the headless Android emulator (WITH_ANDROID). BEGIN
+#
+# The system half of the emulator: the shared libraries in
+# config/apt/android.txt. A block of its own for the same reason as the browser
+# block. The SDK, the system image, the JDK and Maestro are NOT here:
+# bootstrap-toolchain.sh installs them into the home volume (about 10 GB).
+#
+# The emulator also needs /dev/kvm, which no build can add. The host passes it
+# in with docker-compose.kvm.yml; see docs/wiki/run-an-android-emulator.md.
+#
+# OFF BY DEFAULT. It is a BUILD arg like WITH_BROWSER, so you need `--build`.
+# The same key is also read at runtime, by the bootstrap and the entrypoint.
+# ---------------------------------------------------------------------------
+ARG WITH_ANDROID=false
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    --mount=type=bind,source=lib/system,target=/src/lib/system \
+    --mount=type=bind,source=config/apt/android.txt,target=/src/config/apt/android.txt \
+    REPO=/src bash /src/lib/system/install.sh android-packages
+# --- OPTIONAL: the headless Android emulator. END ---
+
+# ---------------------------------------------------------------------------
 # OPTIONAL: the Rex terminal-session server (WITH_REX). BEGIN
 #
 # The rex package from Rex's own apt repo. The server is not started here:

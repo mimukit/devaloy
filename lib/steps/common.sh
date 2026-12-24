@@ -71,6 +71,17 @@ esac
 on_native() { [ "${RUNTIME}" = "native" ]; }
 on_upstash() { [ "${RUNTIME}" = "upstash" ]; }
 
+# WITH_ANDROID as the steps apply it. The key works on the container runtime
+# on an x86_64 host only: a native VM needs nested virtualization from its
+# provider, which nobody has tested, an Upstash Box has no /dev/kvm, and the
+# system image is x86_64. Elsewhere the key reads as off, so runtime-flags,
+# the bootstrap and the shell exports all see false; step_android_check says
+# why.
+android_on() {
+  [ "${WITH_ANDROID:-false}" = "true" ] && [ "${RUNTIME}" = "container" ] &&
+    [ "$(uname -m)" = "x86_64" ]
+}
+
 # The recovery hint for an Upstash Box: there is no unit to restart and no
 # Docker host, so the way back is to run the boot again by hand and read its
 # log. The same command is the box's Upstash init command.
