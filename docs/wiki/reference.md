@@ -215,6 +215,20 @@ The exports, only present when the key applies:
 | `MAESTRO_CLI_NO_ANALYTICS` | `1` |
 | `MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED` | `true` |
 
+The emulator pool reads these when `devaloy android` runs. They are not `.env` keys: set them in the shell or in `~/.zshrc.local`.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `DEVALOY_ANDROID_POOL` | `2` | The most emulators the pool runs at once. Each one holds about 3.4 GB of RAM. |
+| `DEVALOY_ANDROID_IDLE` | `900` | Seconds a released emulator stays up for the next lease before the reaper stops it. |
+| `DEVALOY_ANDROID_AVD` | `devaloy-35` | The AVD every slot boots, with `-read-only`. |
+| `DEVALOY_ANDROID_BASE_PORT` | `5600` | Slot N uses console port `5600+2N` and the serial `emulator-<port>`, away from the `5554` that a hand-started emulator takes. |
+| `DEVALOY_ANDROID_MIN_FREE_MB` | `4096` | A new slot does not boot when `MemAvailable` is below this. The lease waits for a running slot. |
+| `DEVALOY_ANDROID_BOOT_TIMEOUT` | `300` | Seconds a slot may take to reach `sys.boot_completed=1`. |
+| `DEVALOY_ANDROID_TTL` | `3600` | Seconds a `devaloy android lease` lasts when nobody releases it. |
+| `DEVALOY_ANDROID_APK_CACHE` | `~/.cache/devaloy/android-apk` | Where projects keep debug APKs, as `<application id>/<native fingerprint>.apk`. Passed to the leased command. |
+| `DEVALOY_ANDROID_APK_KEEP` | `3` | APKs the reaper keeps per application id, the newest first. |
+
 ### Rex terminal server
 
 | Variable | Default | Effect |
@@ -270,6 +284,7 @@ Every management verb belongs to one command, `devaloy`. The five older names ar
 | `devaloy doctor` | What this box was built with and what is working. Exits `1` only when a capability the image *was* built with is broken; absent by build flag exits `0`. Reads `/opt/devaloy/build-flags`, which the Dockerfile writes (the native installer on a VM). Prints `runtime: container` or `runtime: native` under the date, from `RUNTIME` in the environment, then `RUNTIME` in build-flags, then `container`. On native it checks the units in place of `docker info` and the process probes: `tailscaled.service`, `devaloy-boot.service` (a oneshot: ok after a successful run, an off row while it still runs), and `docker.service`, `devaloy-paseo.service` and `devaloy-t3code.service` when their `WITH_*` key in `/opt/devaloy/runtime-flags` is `true`. |
 | `devaloy health` | The Docker healthcheck's probe. Exits `0` when Tailscale's backend state is `Running` and, where the entrypoint starts dockerd (`WITH_DOCKER=true` in `/opt/devaloy/runtime-flags` and `/usr/bin/dockerd` present), `docker info` answers. Otherwise prints one line per failure to stderr and exits `1`. Each probe has a 5 second timeout. Unlike `doctor`, it ignores the toolchain, Paseo and T3 Code, because none of them decides whether you can get in. On native it checks `systemctl is-active tailscaled.service`, Tailscale's backend state, and `systemctl is-active docker.service` when `WITH_DOCKER=true` in runtime-flags. |
 | `devaloy fleet [list \| status \| doctor \| update [box...]]` | Runs the `devaloy` verbs on every Linux tailnet node whose Tailscale machine name starts with `devaloy-`. `list` shows each box's state, runtime and `~/projects/devaloy` clone. `status` and `doctor` run on every online box in parallel and print one prefixed block per box. `update` runs a clone gate (clean `main`, not ahead of `origin/main`, then a fast-forward), `devaloy update` and `devaloy health` on one box at a time, this box last, and stops at the first failure. An offline box in the `upwake` mapping file shows `paused`; `status`, `doctor` and `update` run `upwake` on it first and wait up to `DEVALOY_FLEET_WAKE_WAIT` seconds (default `30`) for Tailscale to show it online. Run as root, it switches to the dev user first. See [Manage the fleet](manage-the-fleet.md). |
+| `devaloy android [run \| lease \| release \| build \| status \| stop \| reap]` | The emulator pool, on a box with `WITH_ANDROID=true`. `run [--wait S] -- CMD` leases a device, resets it, runs CMD with `ANDROID_SERIAL` set and releases the device when CMD ends. `lease [--wait S] [--ttl S]` prints `export ANDROID_SERIAL=...` for `eval`, so a lease lasts across shell calls until `release [SERIAL]` or the TTL. A lease waits up to `--wait` seconds (default `600`) when every slot is leased. `build -- CMD` runs CMD under one box-wide lock, so two Gradle builds never run at once. `status` lists each slot, its state, its RAM and its owner. `stop` stops every emulator nobody leases. `reap` stops emulators idle longer than `DEVALOY_ANDROID_IDLE` and prunes the APK cache and `~/.maestro/tests`. Run as root, it switches to the dev user first. See [Run an Android emulator](run-an-android-emulator.md#share-the-emulators-between-worktrees). |
 | `devaloy update` (`devaloy-update`) | Re-runs the bootstrap with `--force`, refreshes the `/usr/local/bin` mirror, then runs `mise prune` to delete tool versions no tracked config still asks for. A failed prune warns and does not fail the update. Run as root, it switches to the dev user first. Takes `--config-only` (seed the config and stop) and `--no-config` (toolchain only). On native, unless `--no-config`, it first runs `sudo git -C /opt/devaloy pull --ff-only` and `sudo /opt/devaloy/scripts/install-native.sh --cli-only`; on a detached tag it skips the pull and says so. |
 | `bootstrap-toolchain.sh` | Seeds `config/mise/` into `~/.config/mise` and installs the toolchain, but **skips itself** if the home volume already records the hash of that config. |
 | `bootstrap-toolchain.sh --force` | Installs regardless, and additionally runs `mise upgrade` to re-resolve everything tracking `latest`. |
@@ -535,6 +550,8 @@ One more key is rewritten rather than set: `credential.https://<host>.helper`, f
 | `~/.cache/ms-playwright` | The Chromium builds `playwright-cli` launches. Only with `WITH_BROWSER=true`. In the home volume, so it survives a redeploy; Playwright's installer removes builds no installed release links to, and `devaloy disk --caches` removes a revision that no `playwright-core/browsers.json` on the box names. |
 | `~/.local/share/android-sdk` | The Android SDK: command-line tools, platform tools, emulator, platform, build tools and the system image. About 10 GB. Only with `WITH_ANDROID=true`. Not removed when the key goes off; delete it by hand with `~/.android` and `~/.local/share/maestro`. |
 | `~/.android/avd/devaloy-35.avd` | The AVD the bootstrap creates. Recreated only when its system image is not the pinned one, so a hand edit to `config.ini` survives. |
+| `~/.local/state/devaloy/android/` | The emulator pool's state: `slot-N.lock` (the lease lock), `slot-N.pid`, `slot-N.owner`, `slot-N.last` (the release time), `slot-N.log` (the emulator's output), `build.lock` and `reaper.log`. Safe to delete when no emulator runs. |
+| `~/.cache/devaloy/android-apk/` | The shared debug APK cache. See `DEVALOY_ANDROID_APK_CACHE`. |
 | `~/.local/share/maestro` | Maestro, replaced whole when the pin changes. |
 | `/tmp/playwright-cli` | Where a bare `playwright-cli screenshot` writes. Created by Playwright on first use. Not a volume: gone with the container. |
 | `/usr/local/bin` | The `link-shims` mirror. Outside the volume, so it is rebuilt each boot. |

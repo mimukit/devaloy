@@ -83,9 +83,9 @@ The first command shows the device, the second prints `ok`, and `devaloy doctor`
 
 ## 4. Run the emulator
 
-The SDK tools are on `PATH` in every shell on the box, and `ANDROID_HOME` points at `~/.local/share/android-sdk`.
+The SDK tools are on `PATH` in every shell on the box, and `ANDROID_HOME` points at `~/.local/share/android-sdk`. Use the pool in the next section, so that worktrees and agents share the emulators and do not each start their own.
 
-Start the emulator headless and wait for Android to finish its boot:
+For a one-off check with no other user on the box, you can start one by hand:
 
 ```sh
 emulator -avd devaloy-35 -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim &
@@ -93,24 +93,60 @@ adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
 ```
 
-Let the app on the emulator reach Metro on the box, then run a flow:
+Stop it with `adb emu kill` when you are done.
+
+## Share the emulators between worktrees
+
+An emulator holds about 3.4 GB of RAM and about two cores, so the box does not give each worktree its own. `devaloy android` runs a pool of `DEVALOY_ANDROID_POOL` emulators (default 2), and a worktree leases one. All slots boot the AVD `devaloy-35` with `-read-only`, which lets two instances of one AVD run at once. A cold slot boots in about 35 s alone and about 45 to 60 s when two boot together. A released emulator stays up for 15 minutes, so the next lease gets it warm.
+
+Lease a device for one command. Inside the command, `ANDROID_SERIAL` names the device, and plain `adb` uses it:
 
 ```sh
-adb reverse tcp:8081 tcp:8081
-maestro test --test-output-dir /tmp/maestro-out flow.yaml
+devaloy android run -- ./scripts/check-on-device.sh
 ```
 
-To load an Expo dev client from Metro, start the flow with `openLink` on `exp+<slug>://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081`. Do not put `launchApp` with `clearState: true` before it: in the spike for plan 0019 the app then stayed on the dev launcher. On the first load, the dev menu shows a sheet with a "Continue" button, so tap it with `optional: true`.
-
-Take a screenshot in a flow with `takeScreenshot`. Maestro writes it into the `--test-output-dir` folder, or into `~/.maestro/tests/` when you do not give one. From the shell, use `adb exec-out screencap -p > /tmp/screen.png`. Switch to dark mode with `adb shell cmd uimode night yes`. Save the log with `adb logcat -d > /tmp/logcat.txt`.
-
-Stop the emulator when you are done:
+An agent that works in several shell calls takes a lease that outlasts the call, and releases it at the end:
 
 ```sh
-adb emu kill
+devaloy android lease > /tmp/lease.env
+. /tmp/lease.env
+adb shell getprop ro.build.version.release
+devaloy android release
 ```
 
-Each running emulator holds about 4 GB of RAM. Agents that work in parallel should share one emulator or stop it after use.
+When every slot is leased, a lease waits up to 10 minutes (`--wait SECONDS`). A lease that nobody releases ends after an hour (`--ttl SECONDS`). `devaloy android status` shows each slot and its owner.
+
+Each lease starts with a reset: the `adb reverse` rules are removed, every installed app is stopped, night mode is off and the logcat buffer is empty. The reset does not clear app data, because only the project knows its package name.
+
+Rules for a project that tests on a leased device:
+
+- Pass the device to Maestro: `maestro --device "$ANDROID_SERIAL" test ...`. Maestro does not read `ANDROID_SERIAL`, and with two emulators up it can pick the wrong one.
+- Keep your own ports, and map the device's fixed ports to them: `adb reverse tcp:8081 tcp:<your Metro port>` and `adb reverse tcp:4000 tcp:<your api port>`. The app keeps calling `localhost:8081` and `localhost:4000`, so no worktree needs its own build for its ports.
+- Install with `adb install -r`, not `expo run:android --device`. Every slot has the same AVD name, so Expo cannot tell them apart.
+- Run Gradle under the build lock, so that two cold builds (about 12.5 GB each at the peak) never run at once: `devaloy android build -- ./gradlew -p android app:assembleDebug`.
+- Keep the debug APK in `$DEVALOY_ANDROID_APK_CACHE/<application id>/<native fingerprint>.apk`. Worktrees on the same native code then share one build, and a JavaScript change needs no Gradle run.
+- Clear your app with `adb shell pm clear <package>` before a flow that needs a clean state.
+- Check that Metro still answers on `/status` before each flow, and start it again when it does not. Expo CLI 58 can exit on an unhandled `ECONNRESET` when an emulator that it served stops.
+
+To load an Expo dev client from Metro, start the flow with `openLink` on `exp+<slug>://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081`. On the first load after an install or a `pm clear`, the dev client opens its menu or an onboarding sheet over the app. Close it in the flow:
+
+```yaml
+- openLink: "exp+<slug>://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- extendedWaitUntil:
+    visible: "<text on your first screen>|Continue|Reload"
+    timeout: 120000
+- waitForAnimationToEnd
+- runFlow:
+    when: { visible: "Continue" }
+    commands: [ { tapOn: "Continue" } ]
+- runFlow:
+    when: { visible: "Reload" }
+    commands: [ back ]
+```
+
+Take a screenshot in a flow with `takeScreenshot`. Maestro writes it into the `--test-output-dir` folder, or into `~/.maestro/tests/` when you do not give one. The reaper deletes folders there that are older than a day. From the shell, use `adb exec-out screencap -p > /tmp/screen.png`. Switch to dark mode with `adb shell cmd uimode night yes`. Save the log with `adb logcat -d > /tmp/logcat.txt`.
+
+`devaloy android stop` stops every emulator that nobody leases.
 
 ## What the bootstrap installs
 
