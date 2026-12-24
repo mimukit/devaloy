@@ -128,10 +128,38 @@ This phase belongs to saasaloy, filed as an issue there, not to devaloy:
 - Register `maestro mcp` for Claude Code and Codex through `config/claude` and `config/codex`, gated by `WITH_ANDROID`.
 - Test `expo-mcp` for logs and screenshots by `testID`. Its docs do not say whether the Android tools work on a Linux host.
 
+## Phase 5: Emulator pool for parallel worktrees (built 2026-12-24)
+
+Several worktrees and agents test at the same time on one box, and an emulator is too heavy to start one per worktree. Measured on devaloy-metal with two emulators of the AVD `devaloy-35` (2 GB guest RAM, 4 vCPUs): about 3.4 GB of RAM and about two cores each, and a boot of 56 s and 58 s when both boot together (33 s alone). One cold Gradle build adds about 12.5 GB at its peak, and the box has 30 GB.
+
+- `lib/android.sh` adds `devaloy android run | lease | release | build | status | stop | reap`.
+- A lease is a `flock` on `~/.local/state/devaloy/android/slot-N.lock`. `run` holds it for the life of one command. `lease` hands it to a detached `sleep TTL`, so a lease lasts across shell calls. The kernel drops the lock when the holder dies, so a crashed agent never leaves a slot leased.
+- Every slot boots the same AVD with `-read-only` on console port `5600+2N`. A warm free slot wins over a cold one. A new slot does not boot when `MemAvailable` is below 4 GB.
+- A released emulator stays up for `DEVALOY_ANDROID_IDLE` (900 s). One reaper per box stops it after that, prunes the APK cache and `~/.maestro/tests`, and exits when no emulator runs.
+- `build -- CMD` is a box-wide lock, so two Gradle builds never run at once.
+- `DEVALOY_ANDROID_APK_CACHE` names a shared folder for debug APKs by native fingerprint. The projects fill it; plan 0142 in saasaloy uses it.
+- The doctor row adds "N of POOL emulators up".
+
+The lease reset removes the `adb reverse` rules first, waits one second, then force-stops every installed app. The order matters: Expo CLI 58.1.27 exits on an unhandled `ECONNRESET` when an app is killed while its reverse connection to Metro is open. With the old order, 3 of my parallel test runs crashed a Metro, and that Metro can belong to another worktree.
+
+Tests, 2026-12-24:
+
+| Test | Result |
+|---|---|
+| Two `run` leases and a third with `--wait`, pool 2 | Both slots booted in 42 s. The third waited, then got the warm `emulator-5600`. One reaper ran. |
+| `lease` in one shell call, use in the next | Both leases held after the call ended. |
+| The spike flow after `pm clear`, both devices | Failed: the dev client opens its menu over the app on the first load after a clear. `disableOnboarding=1` does not stop it. |
+| The flow with a `runFlow` that presses Back when "Reload" is visible | Passed on both devices, 27 s and 31 s. |
+| 3 rounds of release, lease and the flow in parallel, each device on its own Metro (8081 and 8082) through `adb reverse tcp:8081 tcp:<port>` | 6 of 6 passed, 47 to 93 s. No Metro crash. |
+| Two `build` commands at once | The second waited for the first. |
+| `DEVALOY_ANDROID_IDLE=0 devaloy android reap` | Both emulators stopped; the reaper exited a minute later. |
+
+Not solved: a Metro also exited once when the reaper stopped the emulator it had served, after the reverse rules were gone. The project runner must check Metro and start it again. The dev-menu sheet and the `clearState` result in Phase 2 have the same cause, so a flow can start from a clean state after `pm clear`.
+
 ## Risks
 
 - Sysbox passthrough of `/dev/kvm` is not tested. Phase 0 step 5 proves or disproves it. If it fails, use the fallback: an emulator container on the host with `--device /dev/kvm`, with port 5555 published on `127.0.0.1` only, reached by `adb connect`.
 - Mode `0666` on `/dev/kvm` lets every host user create VMs. Accepted on a host the owner uses alone. A shared host keeps `0660` and does not get this key.
 - The box is often loaded: the load average was about 20 on 8 cores on 2026-12-23. A boot and a Gradle build are slow under that load.
 - The swiftshader software GPU may draw NativeWind 5 wrong. Phase 2 shows it.
-- Each running emulator takes about 4 GB of the 28 GiB box limit. Parallel agents must share one emulator or stop it after use.
+- Each running emulator takes about 3.4 GB (measured in Phase 5) of the 28 GiB box limit. The pool in Phase 5 caps how many run at once.

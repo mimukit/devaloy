@@ -101,7 +101,7 @@ doctor_android() {
   elif ! maestro --version >/dev/null 2>&1; then
     doctor_row broken 'android emulator' 'maestro does not run, so run devaloy update'
   else
-    doctor_row ok 'android emulator' "KVM ok, maestro $(maestro --version 2>/dev/null | tail -n 1)"
+    doctor_row ok 'android emulator' "KVM ok, maestro $(maestro --version 2>/dev/null | tail -n 1), $(android_pool_summary)"
   fi
 }
 
