@@ -79,6 +79,7 @@ browser_up() {
 # rerun of the bootstrap.
 doctor_android() {
   local sdk="${ANDROID_HOME:-${HOME}/.local/share/android-sdk}" accel
+  local lock="${HOME}/.local/share/mise/.devaloy-android.lock"
   if [ "$(runtime_flag WITH_ANDROID)" != "true" ]; then
     doctor_row off 'android emulator' 'WITH_ANDROID is off'
   elif [ "$(build_flag WITH_ANDROID)" != "true" ]; then
@@ -87,6 +88,9 @@ doctor_android() {
     doctor_row broken 'android emulator' 'no /dev/kvm, so start the box with docker-compose.kvm.yml'
   elif [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
     doctor_row broken 'android emulator' "cannot open /dev/kvm ($(stat -c '%A %U:%G' /dev/kvm)), so set mode 0666 on the host"
+  elif [ -e "${lock}" ] && ! flock -n "${lock}" true; then
+    # bootstrap-toolchain.sh holds the lock while it installs.
+    doctor_row broken 'android emulator' 'the SDK install is still running, so check again in a few minutes'
   elif ! "${sdk}/platform-tools/adb" version >/dev/null 2>&1 ||
     [ ! -x "${sdk}/emulator/emulator" ]; then
     doctor_row broken 'android emulator' "no SDK in ${sdk}, so run devaloy update"

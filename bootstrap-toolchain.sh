@@ -9,12 +9,21 @@
 # a declaration cannot do: the optional keys, the install gate, agent skills,
 # the LazyVim seed, the Chromium download.
 #
-# Usage: bootstrap-toolchain.sh [--force]
-#   no args   install only if the home volume is behind the declared toolset
-#   --force   install regardless — what devaloy-update runs
+# Usage: bootstrap-toolchain.sh [--force | --skip-android | --android-only]
+#   no args         install only if the home volume is behind the declared toolset
+#   --force         install regardless — what devaloy-update runs
+#   --skip-android  no args, without the Android SDK part — what the boot runs
+#                   before it starts the servers
+#   --android-only  the Android SDK part alone — what the boot runs in the
+#                   background after it starts the servers
 set -euo pipefail
 
 MARKER="${HOME}/.local/share/mise/.devaloy-bootstrapped"
+# The Android part has its own marker, because the boot installs it apart from
+# the rest. lib/doctor.sh tests the lock to tell a running install from a
+# missing one.
+ANDROID_MARKER="${HOME}/.local/share/mise/.devaloy-android-bootstrapped"
+ANDROID_LOCK="${HOME}/.local/share/mise/.devaloy-android.lock"
 MISE_CONFIG_DIR="${HOME}/.config/mise"
 
 # The optional tools. Each is a fragment under config/mise/optional/ that lands
@@ -48,8 +57,12 @@ WITH_ANDROID="${WITH_ANDROID:-$(runtime_flag WITH_ANDROID)}"
 DEVALOY_SLIM="${DEVALOY_SLIM:-$(runtime_flag DEVALOY_SLIM)}"
 
 FORCE=0
+SKIP_ANDROID=0
+ANDROID_ONLY=0
 case "${1:-}" in
   --force) FORCE=1 ;;
+  --skip-android) SKIP_ANDROID=1 ;;
+  --android-only) ANDROID_ONLY=1 ;;
   '') ;;
   *)
     echo "bootstrap-toolchain.sh: unknown argument: $1" >&2
@@ -212,7 +225,7 @@ fi
 #                  metrics, so the pin would no longer fix what runs.
 #   Maestro        cli-2.14.0, the SHA-256 GitHub publishes for maestro.zip.
 #
-# The pins go into the marker hash below, so a bumped pin reruns the install
+# The pins go into ANDROID_MARKER_VALUE, so a bumped pin reruns the install
 # on the next boot. Each install step also checks what is on the volume, so a
 # rerun only fetches what changed.
 ANDROID_SDK_DIR="${HOME}/.local/share/android-sdk"
@@ -233,22 +246,177 @@ MAESTRO_VERSION=2.14.0
 MAESTRO_SHA256=8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
 MAESTRO_DIR="${HOME}/.local/share/maestro"
 
+ANDROID_MARKER_VALUE="$(printf '%s\n' "${ANDROID_CMDLINE_TOOLS_BUILD}" \
+  "${ANDROID_CMDLINE_TOOLS_SHA256}" "${ANDROID_SDK_PACKAGES[@]}" "${ANDROID_AVD}" \
+  "${ANDROID_AVD_DEVICE}" "${MAESTRO_VERSION}" "${MAESTRO_SHA256}" |
+  sha256sum | cut -c1-12)"
+
+# --- the Android SDK, the AVD and Maestro (only when WITH_ANDROID=true) -------
+# See docs/wiki/run-an-android-emulator.md. Everything lands in the home
+# volume, so a rebuild keeps it: the SDK in ~/.local/share/android-sdk (about
+# 10 GB with the system image), the AVD in ~/.android/avd, Maestro in
+# ~/.local/share/maestro. The JDK is the java line in optional/android.toml,
+# which `mise install` below puts on the shims path.
+#
+# Each step looks at the volume first, so a rerun after a pin bump fetches only
+# what changed. Fatal, like the Chromium download: a half-installed SDK must not
+# write ANDROID_MARKER, and the next boot retries.
+#
+# The download takes about two minutes on a fast link, and T3 Code and Paseo
+# need none of it. So the boot runs the rest of this script first, starts the
+# servers, then runs this part in the background (step_android_install in
+# lib/steps/toolchain.sh).
+#
+# Nothing here needs /dev/kvm. A box without it gets the SDK, and the emulator
+# refuses to boot until the host passes the device in; `devaloy doctor` says so.
+
+# fetch_verified URL SHA256 DEST — download URL to DEST, or fail on a checksum
+# mismatch and leave no file behind.
+fetch_verified() {
+  curl -fsSL --retry 3 -o "$3" "$1"
+  if ! printf '%s  %s\n' "$2" "$3" | sha256sum -c --quiet -; then
+    rm -f "$3"
+    echo "bootstrap-toolchain.sh: checksum mismatch for $1" >&2
+    return 1
+  fi
+}
+
+android_cmdline_tools() {
+  local dest="${ANDROID_SDK_DIR}/cmdline-tools/latest" tmp have
+  have="$(sed -n 's/^Pkg.Revision=//p' "${dest}/source.properties" 2>/dev/null || true)"
+  if [ "${have}" = "${ANDROID_CMDLINE_TOOLS_REVISION}" ]; then
+    echo "android: cmdline-tools ${have} present"
+    return 0
+  fi
+  echo "android: installing cmdline-tools ${ANDROID_CMDLINE_TOOLS_REVISION}"
+  mkdir -p "${ANDROID_SDK_DIR}/cmdline-tools"
+  tmp="$(mktemp -d "${ANDROID_SDK_DIR}/cmdline-tools/.fetch.XXXXXX")"
+  fetch_verified \
+    "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_BUILD}_latest.zip" \
+    "${ANDROID_CMDLINE_TOOLS_SHA256}" "${tmp}/cmdline-tools.zip" || { rm -rf "${tmp}"; return 1; }
+  unzip -q "${tmp}/cmdline-tools.zip" -d "${tmp}" || { rm -rf "${tmp}"; return 1; }
+  rm -rf "${dest}"
+  mv "${tmp}/cmdline-tools" "${dest}"
+  rm -rf "${tmp}"
+}
+
+android_sdk_packages() {
+  local sdkmanager="${ANDROID_SDK_DIR}/cmdline-tools/latest/bin/sdkmanager"
+  # `yes` dies on SIGPIPE when sdkmanager stops reading, and pipefail would
+  # count that as a failure. The group keeps its status at 0.
+  { yes 2>/dev/null || true; } |
+    "${sdkmanager}" --sdk_root="${ANDROID_SDK_DIR}" --licenses >/dev/null
+  # --install skips a package that is already at the latest revision, so this
+  # is the idempotent form. It prints a progress bar per package; keep the log
+  # to the last lines.
+  echo "android: installing ${ANDROID_SDK_PACKAGES[*]}"
+  "${sdkmanager}" --sdk_root="${ANDROID_SDK_DIR}" --install "${ANDROID_SDK_PACKAGES[@]}" |
+    tr '\r' '\n' | sed '/^\[/d' | tail -5
+}
+
+# The AVD is created once and recreated only when its system image is not the
+# pinned one, so a hand-tuned config.ini survives an ordinary rerun.
+android_avd() {
+  local avdmanager="${ANDROID_SDK_DIR}/cmdline-tools/latest/bin/avdmanager"
+  local ini="${ANDROID_USER_HOME}/avd/${ANDROID_AVD}.avd/config.ini"
+  local want
+  want="$(printf '%s' "${ANDROID_SYSTEM_IMAGE}" | tr ';' '/')/"
+  if [ -f "${ini}" ] && grep -qxF "image.sysdir.1=${want}" "${ini}"; then
+    echo "android: AVD ${ANDROID_AVD} present"
+    return 0
+  fi
+  echo "android: creating AVD ${ANDROID_AVD} (${ANDROID_AVD_DEVICE}, ${ANDROID_SYSTEM_IMAGE})"
+  # `no` answers the "custom hardware profile?" question.
+  echo no | "${avdmanager}" create avd --force -n "${ANDROID_AVD}" \
+    -k "${ANDROID_SYSTEM_IMAGE}" -d "${ANDROID_AVD_DEVICE}" >/dev/null
+}
+
+# Maestro is a zip of jars and a launcher script. It goes to its own directory,
+# replaced whole on a version change, with a link in ~/.local/bin that
+# link-shims mirrors into /usr/local/bin.
+android_maestro() {
+  local tmp
+  if [ "$(cat "${MAESTRO_DIR}/.devaloy-version" 2>/dev/null)" != "${MAESTRO_VERSION}" ]; then
+    echo "android: installing Maestro ${MAESTRO_VERSION}"
+    mkdir -p "$(dirname "${MAESTRO_DIR}")"
+    tmp="$(mktemp -d "${MAESTRO_DIR}.fetch.XXXXXX")"
+    fetch_verified \
+      "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip" \
+      "${MAESTRO_SHA256}" "${tmp}/maestro.zip" || { rm -rf "${tmp}"; return 1; }
+    unzip -q "${tmp}/maestro.zip" -d "${tmp}" || { rm -rf "${tmp}"; return 1; }
+    printf '%s\n' "${MAESTRO_VERSION}" > "${tmp}/maestro/.devaloy-version"
+    rm -rf "${MAESTRO_DIR}"
+    mv "${tmp}/maestro" "${MAESTRO_DIR}"
+    rm -rf "${tmp}"
+  else
+    echo "android: Maestro ${MAESTRO_VERSION} present"
+  fi
+  mkdir -p "${HOME}/.local/bin"
+  ln -sfn "${MAESTRO_DIR}/bin/maestro" "${HOME}/.local/bin/maestro"
+}
+
+# android_install — every step above, behind ANDROID_MARKER. Call it as a plain
+# command: `set -e` is off inside a function called from an `if` or a `||`, and
+# a failed step would then still write the marker.
+android_install() {
+  [ "${WITH_ANDROID}" = "true" ] || return 0
+  if [ "$(uname -m)" != x86_64 ]; then
+    echo "WARNING: WITH_ANDROID=true needs an x86_64 host; this is $(uname -m). Skipped." >&2
+    return 0
+  fi
+
+  # The background install of a boot and a `devaloy update` can overlap. The
+  # second one waits, then finds the work done.
+  mkdir -p "$(dirname "${ANDROID_LOCK}")"
+  exec 9>"${ANDROID_LOCK}"
+  if ! flock -n 9; then
+    echo "android: another install is running, waiting for it"
+    flock 9
+  fi
+
+  if [ "${FORCE}" -eq 0 ] &&
+    [ "$(cat "${ANDROID_MARKER}" 2>/dev/null)" = "${ANDROID_MARKER_VALUE}" ]; then
+    echo "android: ${ANDROID_MARKER_VALUE} already installed, skipping"
+    exec 9>&-
+    return 0
+  fi
+
+  # sdkmanager and avdmanager find Java through JAVA_HOME, and the emulator
+  # and avdmanager find the SDK through ANDROID_HOME. The boot path runs
+  # under `su -l`, which has neither. ANDROID_USER_HOME is set because
+  # avdmanager reads Java's user.home (from /etc/passwd), not HOME, to place
+  # the AVD; the emulator reads HOME. Naming the directory keeps the two in
+  # step.
+  export PATH="${HOME}/.local/bin:${PATH}"
+  JAVA_HOME="$(mise where java)"
+  export JAVA_HOME ANDROID_HOME="${ANDROID_SDK_DIR}" ANDROID_SDK_ROOT="${ANDROID_SDK_DIR}"
+  export ANDROID_USER_HOME="${HOME}/.android"
+  export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
+  android_cmdline_tools
+  android_sdk_packages
+  android_avd
+  android_maestro
+  printf '%s\n' "${ANDROID_MARKER_VALUE}" > "${ANDROID_MARKER}"
+  exec 9>&-
+}
+
+if [ "${ANDROID_ONLY}" -eq 1 ]; then
+  android_install
+  exit 0
+fi
+
 # One hash over every staged file, names included, so a fragment appearing or
 # disappearing moves the marker as surely as an edited pin does. The Android
-# pins join the hash only when the key is on, so a box without it keeps the
-# marker it had.
-MARKER_VALUE="$( {
-  (cd "${STAGE}" && find . -name '*.toml' -type f | sort | xargs sha256sum)
-  if [ "${WITH_ANDROID}" = "true" ]; then
-    printf '%s\n' "${ANDROID_CMDLINE_TOOLS_BUILD}" "${ANDROID_CMDLINE_TOOLS_SHA256}" \
-      "${ANDROID_SDK_PACKAGES[@]}" "${ANDROID_AVD}" "${ANDROID_AVD_DEVICE}" \
-      "${MAESTRO_VERSION}" "${MAESTRO_SHA256}"
-  fi
-} | sha256sum | cut -c1-12)"
+# pins are not in it: they have ANDROID_MARKER_VALUE.
+MARKER_VALUE="$(cd "${STAGE}" && find . -name '*.toml' -type f | sort |
+  xargs sha256sum | sha256sum | cut -c1-12)"
 
 if [ "${FORCE}" -eq 0 ] &&
   [ "$(cat "${MARKER}" 2>/dev/null)" = "${MARKER_VALUE}" ]; then
   echo "toolset ${MARKER_VALUE} already installed, skipping (run devaloy-update to refresh)"
+  if [ "${SKIP_ANDROID}" -eq 0 ]; then
+    android_install
+  fi
   exit 0
 fi
 
@@ -447,127 +615,13 @@ if [ "${WITH_BROWSER}" = "true" ]; then
   playwright-cli install-browser chromium
 fi
 
-# --- the Android SDK, the AVD and Maestro (only when WITH_ANDROID=true) -------
-# See docs/wiki/run-an-android-emulator.md. Everything lands in the home
-# volume, so a rebuild keeps it: the SDK in ~/.local/share/android-sdk (about
-# 10 GB with the system image), the AVD in ~/.android/avd, Maestro in
-# ~/.local/share/maestro. The JDK is the java line in optional/android.toml,
-# which `mise install` above has already put on the shims path.
-#
-# Each step looks at the volume first, so a rerun after a pin bump fetches only
-# what changed. Fatal, like the Chromium download: a half-installed SDK must not
-# write the marker below, and the next boot retries.
-#
-# Nothing here needs /dev/kvm. A box without it gets the SDK, and the emulator
-# refuses to boot until the host passes the device in; `devaloy doctor` says so.
-
-# fetch_verified URL SHA256 DEST — download URL to DEST, or fail on a checksum
-# mismatch and leave no file behind.
-fetch_verified() {
-  curl -fsSL --retry 3 -o "$3" "$1"
-  if ! printf '%s  %s\n' "$2" "$3" | sha256sum -c --quiet -; then
-    rm -f "$3"
-    echo "bootstrap-toolchain.sh: checksum mismatch for $1" >&2
-    return 1
-  fi
-}
-
-android_cmdline_tools() {
-  local dest="${ANDROID_SDK_DIR}/cmdline-tools/latest" tmp have
-  have="$(sed -n 's/^Pkg.Revision=//p' "${dest}/source.properties" 2>/dev/null || true)"
-  if [ "${have}" = "${ANDROID_CMDLINE_TOOLS_REVISION}" ]; then
-    echo "android: cmdline-tools ${have} present"
-    return 0
-  fi
-  echo "android: installing cmdline-tools ${ANDROID_CMDLINE_TOOLS_REVISION}"
-  mkdir -p "${ANDROID_SDK_DIR}/cmdline-tools"
-  tmp="$(mktemp -d "${ANDROID_SDK_DIR}/cmdline-tools/.fetch.XXXXXX")"
-  fetch_verified \
-    "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_BUILD}_latest.zip" \
-    "${ANDROID_CMDLINE_TOOLS_SHA256}" "${tmp}/cmdline-tools.zip" || { rm -rf "${tmp}"; return 1; }
-  unzip -q "${tmp}/cmdline-tools.zip" -d "${tmp}" || { rm -rf "${tmp}"; return 1; }
-  rm -rf "${dest}"
-  mv "${tmp}/cmdline-tools" "${dest}"
-  rm -rf "${tmp}"
-}
-
-android_sdk_packages() {
-  local sdkmanager="${ANDROID_SDK_DIR}/cmdline-tools/latest/bin/sdkmanager"
-  # `yes` dies on SIGPIPE when sdkmanager stops reading, and pipefail would
-  # count that as a failure. The group keeps its status at 0.
-  { yes 2>/dev/null || true; } |
-    "${sdkmanager}" --sdk_root="${ANDROID_SDK_DIR}" --licenses >/dev/null
-  # --install skips a package that is already at the latest revision, so this
-  # is the idempotent form. It prints a progress bar per package; keep the log
-  # to the last lines.
-  echo "android: installing ${ANDROID_SDK_PACKAGES[*]}"
-  "${sdkmanager}" --sdk_root="${ANDROID_SDK_DIR}" --install "${ANDROID_SDK_PACKAGES[@]}" |
-    tr '\r' '\n' | sed '/^\[/d' | tail -5
-}
-
-# The AVD is created once and recreated only when its system image is not the
-# pinned one, so a hand-tuned config.ini survives an ordinary rerun.
-android_avd() {
-  local avdmanager="${ANDROID_SDK_DIR}/cmdline-tools/latest/bin/avdmanager"
-  local ini="${ANDROID_USER_HOME}/avd/${ANDROID_AVD}.avd/config.ini"
-  local want
-  want="$(printf '%s' "${ANDROID_SYSTEM_IMAGE}" | tr ';' '/')/"
-  if [ -f "${ini}" ] && grep -qxF "image.sysdir.1=${want}" "${ini}"; then
-    echo "android: AVD ${ANDROID_AVD} present"
-    return 0
-  fi
-  echo "android: creating AVD ${ANDROID_AVD} (${ANDROID_AVD_DEVICE}, ${ANDROID_SYSTEM_IMAGE})"
-  # `no` answers the "custom hardware profile?" question.
-  echo no | "${avdmanager}" create avd --force -n "${ANDROID_AVD}" \
-    -k "${ANDROID_SYSTEM_IMAGE}" -d "${ANDROID_AVD_DEVICE}" >/dev/null
-}
-
-# Maestro is a zip of jars and a launcher script. It goes to its own directory,
-# replaced whole on a version change, with a link in ~/.local/bin that
-# link-shims mirrors into /usr/local/bin.
-android_maestro() {
-  local tmp
-  if [ "$(cat "${MAESTRO_DIR}/.devaloy-version" 2>/dev/null)" != "${MAESTRO_VERSION}" ]; then
-    echo "android: installing Maestro ${MAESTRO_VERSION}"
-    mkdir -p "$(dirname "${MAESTRO_DIR}")"
-    tmp="$(mktemp -d "${MAESTRO_DIR}.fetch.XXXXXX")"
-    fetch_verified \
-      "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip" \
-      "${MAESTRO_SHA256}" "${tmp}/maestro.zip" || { rm -rf "${tmp}"; return 1; }
-    unzip -q "${tmp}/maestro.zip" -d "${tmp}" || { rm -rf "${tmp}"; return 1; }
-    printf '%s\n' "${MAESTRO_VERSION}" > "${tmp}/maestro/.devaloy-version"
-    rm -rf "${MAESTRO_DIR}"
-    mv "${tmp}/maestro" "${MAESTRO_DIR}"
-    rm -rf "${tmp}"
-  else
-    echo "android: Maestro ${MAESTRO_VERSION} present"
-  fi
-  mkdir -p "${HOME}/.local/bin"
-  ln -sfn "${MAESTRO_DIR}/bin/maestro" "${HOME}/.local/bin/maestro"
-}
-
-if [ "${WITH_ANDROID}" = "true" ]; then
-  if [ "$(uname -m)" != x86_64 ]; then
-    echo "WARNING: WITH_ANDROID=true needs an x86_64 host; this is $(uname -m). Skipped." >&2
-  else
-    # sdkmanager and avdmanager find Java through JAVA_HOME, and the emulator
-    # and avdmanager find the SDK through ANDROID_HOME. The boot path runs
-    # under `su -l`, which has neither. ANDROID_USER_HOME is set because
-    # avdmanager reads Java's user.home (from /etc/passwd), not HOME, to place
-    # the AVD; the emulator reads HOME. Naming the directory keeps the two in
-    # step.
-    JAVA_HOME="$(mise where java)"
-    export JAVA_HOME ANDROID_HOME="${ANDROID_SDK_DIR}" ANDROID_SDK_ROOT="${ANDROID_SDK_DIR}"
-    export ANDROID_USER_HOME="${HOME}/.android"
-    export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
-    android_cmdline_tools
-    android_sdk_packages
-    android_avd
-    android_maestro
-  fi
-fi
-
 # Written last, and only on success: a bootstrap that died halfway through must
 # leave the volume behind the declared toolset so the next boot retries it.
 mkdir -p "$(dirname "${MARKER}")"
 printf '%s\n' "${MARKER_VALUE}" > "${MARKER}"
+
+# After the marker, so a failed Android download does not make the next boot
+# repeat the whole toolset.
+if [ "${SKIP_ANDROID}" -eq 0 ]; then
+  android_install
+fi

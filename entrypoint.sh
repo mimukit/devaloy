@@ -468,5 +468,10 @@ fi
 # finds no server starts a new one. See lib/steps/rex.sh.
 step_rex_server
 
+# --- Android SDK (only when WITH_ANDROID=true) ---
+# Last, and in the background: the first install downloads several GB, and
+# nothing above needs it. See step_android_install in lib/steps/toolchain.sh.
+step_android_install &
+
 log "devaloy is up. Connect with: ssh dev@${TS_HOSTNAME:-devaloy}"
 wait "${TAILSCALED_PID}"

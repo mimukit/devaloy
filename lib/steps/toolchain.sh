@@ -127,6 +127,9 @@ step_runtime_flags() {
 # registry entry, which is why it is safe. Paseo now tracks latest
 # with no variable at all — see the comment in bootstrap-toolchain.sh.
 #
+# --skip-android leaves out the Android SDK, which is several GB and which no
+# server needs. step_android_install below installs it once the servers are up.
+#
 # Sets TOOLCHAIN_OK to 1 or 0. The container ignores it; the native boot
 # script (native-boot.sh) fails its unit on 0, because the native installer
 # promises to exit 0 only once the toolchain is ready.
@@ -140,7 +143,7 @@ step_toolchain() {
       WITH_T3CODE='${WITH_T3CODE:-false}' \
       WITH_ANDROID='$(android_on && echo true || echo false)' \
       DEVALOY_SLIM='${DEVALOY_SLIM:-false}' \
-      /usr/local/bin/bootstrap-toolchain.sh"; then
+      /usr/local/bin/bootstrap-toolchain.sh --skip-android"; then
     # shellcheck disable=SC2034  # as above.
     TOOLCHAIN_OK=1
     log "Toolchain ready"
@@ -175,3 +178,27 @@ step_link_shims() {
   DEV_HOME="${DEV_HOME}" /usr/local/bin/link-shims || \
     log "WARNING: link-shims failed — non-interactive commands may not find the toolchain."
 }
+
+# The Android SDK, the AVD and Maestro. entrypoint.sh calls this in the
+# BACKGROUND, after it starts Paseo and T3 Code, so the first download does not
+# keep the apps offline. When the pins match the marker it exits at once.
+#
+# It needs the JDK from step_toolchain. It mirrors the shims again on success,
+# because step_link_shims ran before maestro was there. A failure is a warning,
+# and the next boot retries.
+#
+# The container starts at oom_score_adj -500 to protect tailscaled, and a child
+# inherits that. The subshell body raises only this job to 0, the score of a
+# build in a shell, so the kernel kills it before any server.
+step_android_install() (
+  android_on || exit 0
+  echo 0 > /proc/self/oom_score_adj 2>/dev/null || true
+  log "Checking the Android SDK in the background"
+  if as_dev "WITH_ANDROID=true /usr/local/bin/bootstrap-toolchain.sh --android-only"; then
+    step_link_shims
+    log "Android SDK ready"
+  else
+    log "WARNING: the Android SDK install failed. The rest of the box is not affected."
+    log "WARNING: the next boot retries it, or run: devaloy update"
+  fi
+)

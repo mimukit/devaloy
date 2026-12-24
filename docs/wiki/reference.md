@@ -195,7 +195,7 @@ The three exports, only present when the key is on:
 |---|---|---|
 | `WITH_ANDROID` | `false` | The runtime half of the build argument of the same name. Makes the bootstrap install Java 17 (`config/mise/optional/android.toml`), the Android SDK into `~/.local/share/android-sdk`, the AVD `devaloy-35` and Maestro, and makes the entrypoint export the SDK paths into `~/.devaloy_env`. Container on x86_64 only: on a native VM, an Upstash Box or an arm64 host the boot logs a warning and treats the key as `false`. Warns at boot when the image has no emulator libraries or the box has no usable `/dev/kvm`. See [Run an Android emulator](run-an-android-emulator.md). |
 
-Flipping it re-runs the toolchain bootstrap: the marker hash covers the `android.toml` fragment and the pins at the top of `bootstrap-toolchain.sh`. Setting it back to `false` uninstalls nothing.
+Flipping it re-runs the toolchain bootstrap, because the toolset marker covers the `android.toml` fragment. The SDK, the AVD and Maestro have a marker of their own, a hash over the Android pins in `bootstrap-toolchain.sh`. The boot installs them in the background after T3 Code and Paseo start, so the first download does not keep the apps offline. Setting it back to `false` uninstalls nothing.
 
 The pins, in `bootstrap-toolchain.sh`:
 
@@ -531,6 +531,7 @@ One more key is rewritten rather than set: `credential.https://<host>.helper`, f
 |---|---|
 | `~/.local/share/mise/shims` | Where the toolchain actually lives |
 | `~/.local/share/mise/.devaloy-bootstrapped` | The toolset marker: 12 hex characters of a hash over the mise config the bootstrap installed, optional fragments included. Written last, and only on success. |
+| `~/.local/share/mise/.devaloy-android-bootstrapped` | The Android marker: 12 hex characters of a hash over the Android pins. Written only when the SDK, the AVD and Maestro are all installed. Only with `WITH_ANDROID=true`. |
 | `~/.cache/ms-playwright` | The Chromium builds `playwright-cli` launches. Only with `WITH_BROWSER=true`. In the home volume, so it survives a redeploy; Playwright's installer removes builds no installed release links to, and `devaloy disk --caches` removes a revision that no `playwright-core/browsers.json` on the box names. |
 | `~/.local/share/android-sdk` | The Android SDK: command-line tools, platform tools, emulator, platform, build tools and the system image. About 10 GB. Only with `WITH_ANDROID=true`. Not removed when the key goes off; delete it by hand with `~/.android` and `~/.local/share/maestro`. |
 | `~/.android/avd/devaloy-35.avd` | The AVD the bootstrap creates. Recreated only when its system image is not the pinned one, so a hand edit to `config.ini` survives. |

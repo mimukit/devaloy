@@ -56,7 +56,7 @@ Every later `up` needs both `-f` flags, or the next recreate drops the device. T
 COMPOSE_FILE=docker-compose.yml:docker-compose.kvm.yml
 ```
 
-The first boot after the change installs Java 17, the Android SDK, the AVD `devaloy-35` and Maestro into the home volume. On a cold volume that takes a few minutes; follow it with `docker logs -f devaloy`.
+The first boot after the change installs Java 17, the Android SDK, the AVD `devaloy-35` and Maestro into the home volume. The Java install is part of the normal toolchain step. The rest runs in the background after T3 Code and Paseo start, so the box is usable while it downloads. On a cold volume it takes a few minutes; follow it with `docker logs -f devaloy` and wait for `Android SDK ready`.
 
 ## 3. Check the box
 
@@ -75,6 +75,7 @@ The first command shows the device, the second prints `ok`, and `devaloy doctor`
 | `the image has no emulator libraries` | Rebuild: `docker compose ... up -d --build`. |
 | `no /dev/kvm` | Start the box with `docker-compose.kvm.yml` (step 2). |
 | `cannot open /dev/kvm (crw-rw---- ...)` | Set mode `0666` on the host (step 1). |
+| `the SDK install is still running` | Wait for `Android SDK ready` in the container log, then run `devaloy doctor` again. |
 | `no SDK in ...` or `maestro does not run` | Run `devaloy update`, then read its output. |
 | `emulator -accel-check failed: ...` | Read the reason. It usually means KVM is off in the host BIOS or the `kvm_intel` or `kvm_amd` module is not loaded on the host. |
 
